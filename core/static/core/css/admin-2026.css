@@ -1,0 +1,42 @@
+:root, html[data-theme="light"], html[data-theme="dark"] {
+    --primary: #694393;
+    --secondary: #493166;
+    --accent: #e7d8ff;
+    --header-bg: #190f26;
+    --header-color: #f4ebff;
+    --breadcrumbs-bg: #312243;
+    --breadcrumbs-fg: #e2d2f5;
+    --breadcrumbs-link-fg: #f7f1ff;
+    --button-bg: #493166;
+    --button-hover-bg: #603e83;
+    --default-button-bg: #583576;
+    --default-button-hover-bg: #6a4890;
+    --link-fg: #6a3d91;
+    --link-hover-color: #412354;
+}
+@media (prefers-color-scheme: dark) {
+    html[data-theme="auto"], html:not([data-theme]) {
+        --link-fg: #dcccff;
+        --link-hover-color: #f7f1ff;
+    }
+}
+html[data-theme="dark"] {
+    --link-fg: #dcccff;
+    --link-hover-color: #f7f1ff;
+}
+#site-name a::before {
+    color: #cdb5ff;
+    content: '✦';
+    margin-inline-end: .45em;
+}
+.login #container {
+    border-radius: 18px;
+    overflow: hidden;
+}
+.button, input[type="submit"], input[type="button"] {
+    border-radius: 8px;
+}
+a:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 2px solid #ab78e7;
+    outline-offset: 3px;
+}

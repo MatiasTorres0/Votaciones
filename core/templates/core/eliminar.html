@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Eliminar {{ tipo }} · Awards 2026{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ regreso }}"><span aria-hidden="true">←</span> Volver</a>
+<section class="card confirmation">
+    <h1>Eliminar {{ tipo }}</h1>
+    <p><strong>{{ objeto }}</strong></p>
+    <p class="notice error">{{ aviso }} La acción es permanente.</p>
+    <form method="post" class="actions">
+        {% csrf_token %}
+        <button class="button button-danger" type="submit">Confirmar eliminación</button>
+        <a class="button button-outline" href="{{ regreso }}">Cancelar</a>
+    </form>
+</section>
+{% endblock %}

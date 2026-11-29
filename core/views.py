@@ -1,662 +1,451 @@
-from django.shortcuts import render, redirect, get_object_or_404
-from django.core.exceptions import ValidationError
-from .forms import EncuestaForm, PreguntaForm, OpcionForm, FormularioForm, MediaForm
-from .models import Encuesta, Pregunta, Opcion, Formulario, Media
+import io
+from pathlib import Path
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth import logout
-from difflib import SequenceMatcher
-from rest_framework import viewsets
-from .serializers import PreguntaSerializer, OpcionSerializer
-import io
+from django.core.exceptions import SuspiciousFileOperation, ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Count, F, Prefetch, Q
+from django.http import FileResponse, Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_safe
 from openpyxl import Workbook
-from django.http import HttpResponse
-import pandas as pd
-import os
-from django.contrib import messages
-from django.db.models import Prefetch
-from django.utils.html import escape
-import logging
+from openpyxl.utils.exceptions import IllegalCharacterError
+from rest_framework import viewsets
 
-logger = logging.getLogger(__name__)
-@login_required
+from .forms import EncuestaForm, MediaForm, OpcionForm, PreguntaForm
+from .models import Encuesta, Formulario, Media, Opcion, Pregunta
+from .reportes import comparar, leer_resultados, resultados_encuesta
+from .security import staff_required
+from .serializers import OpcionSerializer, PreguntaSerializer
+from .utils import media_byte_range, media_chunks
+
+FORM_METHODS = ['GET', 'POST']
+
+
+def votos_de(user):
+    return Formulario.objects.filter(
+        Q(votante=user) | Q(votante__isnull=True, usuario__iexact=user.username)
+        | Q(votante__isnull=True, usuario__isnull=True, nombre_twitch__iexact=user.username),
+        opcion__pregunta_id=F('pregunta_id'),
+    )
+
+
+@never_cache
+@require_safe
 def inicio(request):
-    """
-    Muestra la interfaz de votación y maneja el inicio de sesión con nombre de usuario.
-    Versión corregida con nombres de variables consistentes.
-    """
-    # 1. LÓGICA DEL FORMULARIO DE LOGIN (POST)
-    if request.method == 'POST':
-        # CORRECCIÓN: Cambiado de 'nombre_usuario' a 'nombre_twitch' para coincidir con el template
-        nombre_twitch = request.POST.get('nombre_twitch', '').strip()
-        
-        # Validaciones mejoradas
-        if not nombre_twitch:
-            messages.error(request, "El nombre de usuario es requerido")
-            return render(request, 'core/inicio.html', {'twitch_name': None})
-        
-        if len(nombre_twitch) < 3:
-            messages.error(request, "El nombre debe tener al menos 3 caracteres")
-            return render(request, 'core/inicio.html', {'twitch_name': None})
-        
-        if len(nombre_twitch) > 50:
-            messages.error(request, "El nombre es demasiado largo (máximo 50 caracteres)")
-            return render(request, 'core/inicio.html', {'twitch_name': None})
-        
-        # Sanitización básica
-        nombre_twitch_limpio = escape(nombre_twitch)
-        
-        # CORRECCIÓN: Guardamos con la clave 'twitch_name' para coincidir con el template
-        request.session['twitch_name'] = nombre_twitch_limpio
-        request.session.modified = True
-        
-        messages.success(request, f"¡Bienvenido, {nombre_twitch_limpio}!")
-        
-        # Redirigimos a la misma vista (Patrón PRG - Post/Redirect/Get)
-        return redirect('inicio')
-
-    # 2. LÓGICA DE VISUALIZACIÓN (GET)
-    # CORRECCIÓN: Cambiado de 'user_name' a 'twitch_name'
-    twitch_name = request.session.get('twitch_name')
-    
-    # Obtenemos solo preguntas de encuestas activas con select_related
-    preguntas = Pregunta.objects.filter(
-        encuesta__estado='ACTIVA'
-    ).select_related('encuesta').prefetch_related('opciones').order_by('id')
-    
-    total_preguntas = preguntas.count()
-    
-    # Caso especial: no hay preguntas activas
-    if total_preguntas == 0:
-        messages.info(request, "No hay encuestas activas en este momento")
-        return render(request, 'core/inicio.html', {
-            'preguntas': [],
-            'twitch_name': twitch_name,
-            'completed': False,
-            'no_preguntas': True
-        })
-    
-    # OPTIMIZACIÓN: Una sola consulta para obtener todos los votos del usuario
-    votos_realizados = set()
-    if twitch_name:
-        votos_realizados = set(
-            Formulario.objects.filter(
-                pregunta__in=preguntas,
-                usuario=twitch_name
-            ).values_list('pregunta_id', flat=True)
+    ahora = timezone.now()
+    preguntas = Pregunta.objects.filter(opciones__isnull=False).distinct().order_by('pk')
+    preguntas = preguntas.prefetch_related(
+        Prefetch('opciones', Opcion.objects.order_by('pk').annotate(total_medias=Count('medias')))
+    )
+    encuestas = list(
+        Encuesta.objects.abiertas(ahora).filter(preguntas__opciones__isnull=False).distinct()
+        .order_by('-fecha_creacion', 'pk').prefetch_related(Prefetch('preguntas', preguntas))
+    )
+    ids = [pregunta.pk for encuesta in encuestas for pregunta in encuesta.preguntas.all()]
+    votos = {}
+    if request.user.is_authenticated:
+        votos = dict(
+            votos_de(request.user).filter(pregunta_id__in=ids)
+            .order_by('pk').values_list('pregunta_id', 'opcion_id')
         )
-    
-    # Construimos la lista de preguntas con información de voto
-    preguntas_con_voto = []
-    for pregunta in preguntas:
-        ha_votado = pregunta.id in votos_realizados
-        preguntas_con_voto.append({
-            'pregunta': pregunta,
-            'ha_votado': ha_votado
-        })
-    
-    # Calculamos si ha completado todas las preguntas
-    votos_usuario = len(votos_realizados)
-    completed = (twitch_name is not None) and (votos_usuario == total_preguntas)
-    
-    # Calculamos el porcentaje de progreso
-    progreso = 0
-    if twitch_name and total_preguntas > 0:
-        progreso = int((votos_usuario / total_preguntas) * 100)
+    for encuesta in encuestas:
+        for pregunta in encuesta.preguntas.all():
+            pregunta.opcion_votada = votos.get(pregunta.pk)
 
-    # 3. RENDERIZADO
-    context = {
-        'preguntas': preguntas_con_voto,
-        'twitch_name': twitch_name,  # CORRECCIÓN: Cambiado de 'user_name'
-        'completed': completed,
-        'total_preguntas': total_preguntas,
-        'votos_realizados': votos_usuario,
-        'progreso': progreso,
-    }
-    
-    return render(request, 'core/inicio.html', context)
+    proxima = Encuesta.objects.filter(
+        estado__in=('ACTIVA', 'PROGRAMADA'), fecha_inicio__gt=ahora, preguntas__opciones__isnull=False,
+    ).filter(Q(fecha_fin__isnull=True) | Q(fecha_fin__gt=F('fecha_inicio'))).order_by('fecha_inicio').first()
+    return render(request, 'core/inicio.html', {
+        'encuestas': encuestas, 'proxima': proxima,
+        'total_preguntas': len(ids), 'total_votadas': len(votos),
+        'completadas': bool(ids) and len(votos) == len(ids),
+    })
 
+
+@never_cache
 @login_required
+@require_http_methods(FORM_METHODS)
 def votaciones(request, pregunta_id, opcion_id):
-    """
-    Maneja el proceso de votación con gestión de sesión de usuario.
-    El usuario debe estar "logueado" (tener twitch_name en sesión).
-    """
-    # Obtener el nombre de usuario de la sesión
-    twitch_name = request.session.get('twitch_name')
-    
-    # Si no hay usuario en sesión, redirigir al inicio para que haga login
-    if not twitch_name:
-        messages.error(request, "Debes iniciar sesión con tu nombre de Twitch primero.")
-        return redirect('inicio')
-    
-    # Obtener la pregunta
-    pregunta = get_object_or_404(Pregunta, pk=pregunta_id)
-    
-    # Verificar que la encuesta esté activa
-    if pregunta.encuesta.estado != 'ACTIVA':
-        messages.error(request, "Esta encuesta no está activa.")
-        return redirect('inicio')
-    
-    # Verificar que la opción pertenece a la pregunta
+    opciones = Opcion.objects.select_related('pregunta__encuesta').prefetch_related(
+        Prefetch('medias', Media.objects.filter(pregunta_id=pregunta_id).order_by('pk'))
+    )
+
+    if request.method == 'GET':
+        opcion = get_object_or_404(opciones, pk=opcion_id, pregunta_id=pregunta_id, pregunta__encuesta__isnull=False)
+        if opcion.pregunta.encuesta.estado_actual != 'ACTIVA':
+            messages.warning(request, 'Esta votación está cerrada o todavía no comienza.')
+            return redirect('inicio')
+        if votos_de(request.user).filter(pregunta_id=pregunta_id).exists():
+            messages.info(request, 'Ya registraste un voto en esta categoría.')
+            return redirect('inicio')
+        return render(request, 'core/votacion.html', {'opcion': opcion, 'pregunta': opcion.pregunta})
+
     try:
-        opcion = Opcion.objects.get(pk=opcion_id, pregunta=pregunta)
-    except Opcion.DoesNotExist:
-        messages.error(request, "La opción seleccionada no es válida.")
-        return redirect('inicio')
-    
-    # Verificar si el usuario ya votó en esta pregunta
-    if Formulario.objects.filter(pregunta=pregunta, usuario=twitch_name).exists():
-        messages.warning(request, "Ya has votado en esta pregunta.")
-        return redirect('inicio')
-    
-    # Manejar POST (envío del formulario)
-    if request.method == 'POST':
-        form = FormularioForm(request.POST, pregunta_id=pregunta_id)
-        
-        if form.is_valid():
-            try:
-                # Crear el voto pero no guardarlo todavía
-                voto = form.save(commit=False)
-                
-                # Asignar el nombre de twitch
-                voto.nombre_twitch = twitch_name
-                # El modelo automáticamente hace: self.usuario = self.nombre_twitch
-                
-                # Guardar el voto
-                voto.save()
-                
-                logger.info(f"Voto guardado: Usuario={twitch_name}, Pregunta={pregunta.id}, Opción={voto.opcion.opcion}")
-                
-                messages.success(request, f"¡Gracias por tu voto! Has votado por: {voto.opcion.opcion}")
+        with transaction.atomic():
+            opcion = get_object_or_404(opciones, pk=opcion_id, pregunta_id=pregunta_id, pregunta__encuesta__isnull=False)
+            if opcion.pregunta.encuesta.estado_actual != 'ACTIVA':
+                messages.warning(request, 'Esta votación está cerrada o todavía no comienza.')
                 return redirect('inicio')
-                
-            except ValidationError as e:
-                messages.error(request, str(e))
-                logger.warning(f"Intento de voto duplicado: Usuario={twitch_name}, Pregunta={pregunta.id}")
-            except Exception as e:
-                logger.error(f"Error al guardar voto: {str(e)}")
-                messages.error(request, f"Error al guardar el voto: {str(e)}")
-        else:
-            # Mostrar errores del formulario
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f"{field}: {error}")
-    
-    # GET request - mostrar formulario con datos iniciales
-    initial_data = {
-        'pregunta': pregunta_id,
-        'opcion': opcion_id,
-    }
-    
-    form = FormularioForm(initial=initial_data, pregunta_id=pregunta_id)
-    
-    context = {
-        'form': form,
-        'pregunta': pregunta,
-        'opcion': opcion,
-        'twitch_name': twitch_name,
-    }
-    
-    return render(request, 'core/votacion.html', context)
+            if votos_de(request.user).filter(pregunta_id=pregunta_id).exists():
+                messages.info(request, 'Ya registraste un voto en esta categoría.')
+                return redirect('inicio')
 
-@login_required
-def crear_encuesta(request):
-    if request.method == 'POST':
-        form = EncuestaForm(request.POST)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Encuesta creada exitosamente")
-            return redirect('lista_encuestas')
+            nombre = request.user.username[:100]
+            Formulario.objects.create(
+                pregunta=opcion.pregunta, opcion=opcion, votante=request.user, nombre_twitch=nombre, usuario=nombre
+            )
+    except IntegrityError:
+        if not votos_de(request.user).filter(pregunta_id=pregunta_id).exists():
+            raise
+        messages.info(request, 'Ya registraste un voto en esta categoría.')
     else:
-        form = EncuestaForm()
-    return render(request, 'crear/crear_encuesta.html', {'form': form})
-
-@login_required
-def lista_encuestas(request):
-    encuestas = Encuesta.objects.filter(estado='ACTIVA')
-    encuestas_terminadas = Encuesta.objects.filter(estado='TERMINADA')
-    
-    return render(request, 'listar/lista_encuestas.html', {
-        'encuestas': encuestas, 
-        'encuestas_terminadas': encuestas_terminadas
-    })
-
-@login_required
-def editar_encuesta(request, encuesta_id):
-    encuesta = get_object_or_404(Encuesta, id=encuesta_id)
-    if request.method == 'POST':
-        form = EncuestaForm(request.POST, instance=encuesta)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Encuesta actualizada exitosamente")
-            return redirect('lista_encuestas')
-    else:
-        form = EncuestaForm(instance=encuesta)
-    return render(request, 'editar/editar_encuesta.html', {'form': form, 'encuesta': encuesta})
-
-@login_required
-def crear_pregunta(request, encuesta_id):
-    encuesta = get_object_or_404(Encuesta, id=encuesta_id)
-    if request.method == 'POST':
-        form = PreguntaForm(request.POST)
-        if form.is_valid():
-            pregunta = form.save(commit=False)
-            pregunta.encuesta = encuesta
-            pregunta.save()
-            messages.success(request, "Pregunta creada exitosamente")
-            return redirect('lista_preguntas', encuesta_id=encuesta.id)
-    else:
-        form = PreguntaForm()
-    return render(request, 'crear/crear_pregunta.html', {'form': form, 'encuesta': encuesta})
-
-@login_required
-def editar_pregunta(request, pregunta_id):
-    pregunta = get_object_or_404(Pregunta, id=pregunta_id)
-    if request.method == 'POST':
-        form = PreguntaForm(request.POST, instance=pregunta)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Pregunta actualizada exitosamente")
-            return redirect('lista_preguntas', encuesta_id=pregunta.encuesta.id)
-    else:
-        form = PreguntaForm(instance=pregunta)
-    return render(request, 'editar/editar_pregunta.html', {'form': form, 'pregunta': pregunta})
-
-@login_required
-def crear_media(request, pregunta_id):
-    pregunta = get_object_or_404(Pregunta, id=pregunta_id)
-    
-    if request.method == 'POST':
-        form = MediaForm(request.POST, request.FILES)
-        if form.is_valid():
-            try:
-                media = form.save(commit=False)
-                media.pregunta = pregunta
-                media.save()
-                messages.success(request, "✅ Archivo multimedia agregado correctamente")
-                return redirect('lista_medias', pregunta_id=pregunta.id)
-            except Exception as e:
-                messages.error(request, f"❌ Error al guardar: {str(e)}")
-        else:
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f"❌ {field}: {error}")
-    else:
-        form = MediaForm()
-    
-    return render(request, 'crear/crear_media.html', {
-        'form': form,
-        'pregunta': pregunta
-    })
-
-@login_required
-def crear_opcion(request, pregunta_id):
-    pregunta = get_object_or_404(Pregunta, id=pregunta_id)
-    if request.method == 'POST':
-        form = OpcionForm(request.POST)
-        if form.is_valid():
-            opcion = form.save(commit=False)
-            opcion.pregunta = pregunta
-            opcion.save()
-            messages.success(request, "Opción creada exitosamente")
-            return redirect('lista_opciones', pregunta_id=pregunta.id)
-    else:
-        form = OpcionForm()
-    return render(request, 'crear/crear_opcion.html', {'form': form, 'pregunta': pregunta})
-
-@login_required
-def resultados(request, encuesta_id):
-    encuesta = get_object_or_404(Encuesta, id=encuesta_id)
-    preguntas = encuesta.preguntas.all().prefetch_related('opciones')
-    resultados_por_pregunta = []
-
-    for pregunta in preguntas:
-        resultados_opciones = []
-        opciones = pregunta.opciones.all()
-        total_votos = Formulario.objects.filter(pregunta=pregunta).count()
-
-        for opcion in opciones:
-            votos_opcion = Formulario.objects.filter(pregunta=pregunta, opcion=opcion).count()
-            porcentaje = (votos_opcion / total_votos * 100) if total_votos > 0 else 0
-            resultados_opciones.append({
-                'opcion': opcion,
-                'votos': votos_opcion,
-                'porcentaje': round(porcentaje, 2)
-            })
-
-        resultados_por_pregunta.append({
-            'pregunta': pregunta, 
-            'resultados': resultados_opciones,
-            'total_votos': total_votos
-        })
-
-    return render(request, 'core/resultados.html', {
-        'encuesta': encuesta, 
-        'resultados_por_pregunta': resultados_por_pregunta
-    })
-
-@login_required
-def lista_preguntas(request, encuesta_id):
-    encuesta = get_object_or_404(Encuesta, id=encuesta_id)
-    preguntas = Pregunta.objects.filter(encuesta=encuesta)
-    return render(request, 'listar/lista_preguntas.html', {
-        'encuesta': encuesta, 
-        'preguntas': preguntas
-    })
-
-@login_required
-def lista_opciones(request, pregunta_id):
-    pregunta = get_object_or_404(Pregunta, id=pregunta_id)
-    opciones = Opcion.objects.filter(pregunta=pregunta)
-    return render(request, 'listar/lista_opciones.html', {
-        'pregunta': pregunta, 
-        'opciones': opciones
-    })
-
-@login_required
-def editar_opcion(request, opcion_id):
-    opcion = get_object_or_404(Opcion, id=opcion_id)
-    if request.method == 'POST':
-        form = OpcionForm(request.POST, instance=opcion)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Opción actualizada exitosamente")
-            return redirect('lista_opciones', pregunta_id=opcion.pregunta.id)
-    else:
-        form = OpcionForm(instance=opcion)
-    return render(request, 'editar/editar_opcion.html', {'form': form, 'opcion': opcion})
-
-def mantenimiento(request):
-    return render(request, 'core/mantenimiento.html')
-
-def home(request):
-    return render(request, 'core/home.html')
-
-def logout_view(request):
-    # Limpiar sesión de votación
-    if 'user_name' in request.session:
-        del request.session['user_name']
-    # Cerrar sesión de autenticación
-    logout(request)
-    messages.info(request, "Has cerrado sesión exitosamente")
+        messages.success(request, f'Voto registrado por {opcion.opcion}.')
     return redirect('inicio')
 
-def error_404(request, exception):
-    return render(request, 'core/404.html', status=404)
 
-@login_required
-def eliminar_opcion(request, opcion_id):
-    opcion = get_object_or_404(Opcion, id=opcion_id)
-    pregunta_id = opcion.pregunta.id
-    opcion.delete()
-    messages.success(request, "Opción eliminada exitosamente")
-    return redirect('lista_opciones', pregunta_id=pregunta_id)
+@staff_required
+@require_safe
+def lista_encuestas(request):
+    filtro = request.GET.get('estado', '')
+    busqueda = request.GET.get('q', '').strip()[:200]
+    encuestas = Encuesta.objects.annotate(
+        total_preguntas=Count('preguntas', distinct=True),
+        total_votos=Count('preguntas__formulario', filter=Q(preguntas__formulario__opcion__pregunta=F('preguntas')), distinct=True),
+    ).order_by('-fecha_creacion', '-pk')
+    if busqueda:
+        encuestas = encuestas.filter(titulo__icontains=busqueda)
+    encuestas = list(encuestas)
+    totales = {estado: sum(e.estado_actual == estado for e in encuestas) for estado, _ in Encuesta.ESTADO}
+    if filtro in totales:
+        encuestas = [encuesta for encuesta in encuestas if encuesta.estado_actual == filtro]
 
-@login_required
-def eliminar_pregunta(request, pregunta_id):
-    pregunta = get_object_or_404(Pregunta, id=pregunta_id)
-    encuesta_id = pregunta.encuesta.id
-    pregunta.delete()
-    messages.success(request, "Pregunta eliminada exitosamente")
-    return redirect('lista_preguntas', encuesta_id=encuesta_id)
-
-@login_required
-def eliminar_encuesta(request, encuesta_id):
-    encuesta = get_object_or_404(Encuesta, id=encuesta_id)
-    encuesta.delete()
-    messages.success(request, "Encuesta eliminada exitosamente")
-    return redirect('lista_encuestas')
-
-@login_required
-def lista_medias(request, pregunta_id):
-    pregunta = get_object_or_404(Pregunta, id=pregunta_id)
-    medias = Media.objects.filter(pregunta=pregunta).order_by('-fecha_creacion')
-    
-    # Pasar información sobre el tipo de cada media
-    media_list = []
-    for media in medias:
-        media_dict = {
-            'id': media.id,
-            'nombre': media.nombre,
-            'tipo_media': media.tipo_media,
-            'archivo': media.archivo,
-            'url_youtube': media.url_youtube,
-            'fecha_creacion': media.fecha_creacion,
-            'embed_url': None,
-        }
-        
-        if media.tipo_media == 'YOUTUBE':
-            media_dict['embed_url'] = media.get_youtube_embed_url()
-        
-        media_list.append(media_dict)
-    
-    return render(request, 'listar/lista_medias.html', {
-        'pregunta': pregunta,
-        'medias': media_list  # Pasar la lista procesada
+    return render(request, 'listar/lista_encuestas.html', {
+        'encuestas': encuestas, 'estados': Encuesta.ESTADO, 'filtro': filtro, 'busqueda': busqueda,
+        'activas': totales['ACTIVA'], 'programadas': totales['PROGRAMADA'], 'cerradas': totales['TERMINADA'],
     })
 
-@login_required
-def eliminar_media(request, media_id):
-    media = get_object_or_404(Media, id=media_id)
-    pregunta_id = media.pregunta.id
-    
-    try:
-        # Si es un archivo local, eliminar el archivo físico
-        if media.tipo_media == 'LOCAL' and media.archivo:
-            if os.path.isfile(media.archivo.path):
-                os.remove(media.archivo.path)
-        
-        media.delete()
-        messages.success(request, "✅ Archivo multimedia eliminado correctamente")
-    except Exception as e:
-        messages.error(request, f"❌ Error al eliminar: {str(e)}")
-    
-    return redirect('lista_medias', pregunta_id=pregunta_id)
 
-@login_required
-def descargar_resultados(request, encuesta_id):
-    """
-    Genera y descarga un archivo Excel con los resultados de la votación.
-    """
-    encuesta = get_object_or_404(Encuesta, id=encuesta_id)
-    preguntas = encuesta.preguntas.prefetch_related('opciones').all()
+@staff_required
+@require_http_methods(FORM_METHODS)
+def crear_encuesta(request):
+    form = EncuestaForm(request.POST if request.method == 'POST' else None)
+    if form.is_valid():
+        encuesta = form.save()
+        messages.success(request, 'Encuesta creada. Agrega sus categorías y opciones.')
+        return redirect('lista_preguntas', encuesta_id=encuesta.pk)
+    return render(request, 'crear/crear_encuesta.html', {'form': form})
 
-    # Crear el archivo en memoria
-    output = io.BytesIO()
-    workbook = Workbook()
-    worksheet = workbook.active
-    worksheet.title = "Resultados"
 
-    # Encabezados de las columnas
-    worksheet.append(["Pregunta", "Opción", "Votos Totales", "Porcentaje"])
+@staff_required
+@require_http_methods(FORM_METHODS)
+def editar_encuesta(request, encuesta_id):
+    encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
+    form = EncuestaForm(request.POST if request.method == 'POST' else None, instance=encuesta)
+    if form.is_valid():
+        form.save()
+        messages.success(request, 'Cambios guardados.')
+        return redirect('lista_encuestas')
+    return render(request, 'editar/editar_encuesta.html', {'form': form, 'encuesta': encuesta})
 
-    # Iterar sobre las preguntas
-    for pregunta_obj in preguntas:
-        opciones = pregunta_obj.opciones.all()
-        
-        total_votos_pregunta = Formulario.objects.filter(pregunta=pregunta_obj).count()
 
-        for opcion_obj in opciones:
-            votos_opcion = Formulario.objects.filter(
-                pregunta=pregunta_obj, 
-                opcion=opcion_obj
-            ).count()
-            
-            if total_votos_pregunta > 0:
-                porcentaje = (votos_opcion / total_votos_pregunta) * 100
-            else:
-                porcentaje = 0
+@staff_required
+@require_safe
+def lista_preguntas(request, encuesta_id):
+    encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
+    preguntas = encuesta.preguntas.annotate(
+        total_opciones=Count('opciones', distinct=True), total_medias=Count('medias', distinct=True)
+    ).order_by('pk')
+    return render(request, 'listar/lista_preguntas.html', {'encuesta': encuesta, 'preguntas': preguntas})
 
-            worksheet.append([
-                pregunta_obj.pregunta,
-                opcion_obj.opcion,
-                votos_opcion,
-                f"{round(porcentaje, 2)}%"
-            ])
-        
-        worksheet.append([])
 
-    # Guardar y preparar respuesta
-    workbook.save(output)
-    output.seek(0)
+@staff_required
+@require_http_methods(FORM_METHODS)
+def crear_pregunta(request, encuesta_id):
+    encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
+    form = PreguntaForm(request.POST if request.method == 'POST' else None, instance=Pregunta(encuesta=encuesta))
+    if form.is_valid():
+        pregunta = form.save()
+        messages.success(request, 'Categoría creada. Agrega las opciones de voto.')
+        return redirect('lista_opciones', pregunta_id=pregunta.pk)
+    return render(request, 'crear/crear_pregunta.html', {'form': form, 'encuesta': encuesta})
 
-    filename = f"Resultados_{encuesta.titulo.replace(' ', '_')}.xlsx"
 
-    response = HttpResponse(
-        output.read(),
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+@staff_required
+@require_http_methods(FORM_METHODS)
+def editar_pregunta(request, pregunta_id):
+    pregunta = _pregunta(pregunta_id)
+    form = PreguntaForm(request.POST if request.method == 'POST' else None, instance=pregunta)
+    if form.is_valid():
+        form.save()
+        messages.success(request, 'Categoría actualizada.')
+        return redirect('lista_preguntas', encuesta_id=pregunta.encuesta_id)
+    return render(request, 'editar/editar_pregunta.html', {'form': form, 'pregunta': pregunta})
+
+
+def _pregunta(pregunta_id):
+    return get_object_or_404(Pregunta.objects.select_related('encuesta'), pk=pregunta_id, encuesta__isnull=False)
+
+
+def _opcion(opcion_id):
+    return get_object_or_404(
+        Opcion.objects.select_related('pregunta__encuesta'), pk=opcion_id, pregunta__encuesta__isnull=False,
     )
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+
+
+@staff_required
+@require_safe
+def lista_opciones(request, pregunta_id):
+    pregunta = _pregunta(pregunta_id)
+    opciones = pregunta.opciones.annotate(total_medias=Count('medias')).order_by('pk')
+    return render(request, 'listar/lista_opciones.html', {'pregunta': pregunta, 'opciones': opciones})
+
+
+@staff_required
+@require_http_methods(FORM_METHODS)
+def crear_opcion(request, pregunta_id):
+    pregunta = _pregunta(pregunta_id)
+    form = OpcionForm(request.POST if request.method == 'POST' else None, instance=Opcion(pregunta=pregunta), pregunta=pregunta)
+    if form.is_valid():
+        with transaction.atomic():
+            form.save()
+        messages.success(request, 'Opción creada.')
+        return redirect('lista_opciones', pregunta_id=pregunta.pk)
+    return render(request, 'crear/crear_opcion.html', {'form': form, 'pregunta': pregunta})
+
+
+@staff_required
+@require_http_methods(FORM_METHODS)
+def editar_opcion(request, opcion_id):
+    opcion = _opcion(opcion_id)
+    form = OpcionForm(request.POST if request.method == 'POST' else None, instance=opcion, pregunta=opcion.pregunta)
+    if form.is_valid():
+        with transaction.atomic():
+            form.save()
+        messages.success(request, 'Opción actualizada.')
+        return redirect('lista_opciones', pregunta_id=opcion.pregunta_id)
+    return render(request, 'editar/editar_opcion.html', {'form': form, 'opcion': opcion})
+
+
+@staff_required
+@require_safe
+def lista_medias(request, pregunta_id):
+    pregunta = _pregunta(pregunta_id)
+    medias = pregunta.medias.order_by('-fecha_creacion', '-pk')
+    return render(request, 'listar/lista_medias.html', {'pregunta': pregunta, 'medias': medias})
+
+
+@staff_required
+@require_http_methods(FORM_METHODS)
+def crear_media(request, pregunta_id):
+    pregunta = _pregunta(pregunta_id)
+    form = MediaForm(
+        request.POST if request.method == 'POST' else None,
+        request.FILES if request.method == 'POST' else None,
+        instance=Media(pregunta=pregunta),
+    )
+    if form.is_valid():
+        form.save()
+        messages.success(request, 'Multimedia guardada. Puedes asociarla a una opción.')
+        return redirect('lista_medias', pregunta_id=pregunta.pk)
+    return render(request, 'crear/crear_media.html', {'form': form, 'pregunta': pregunta})
+
+
+@never_cache
+@require_safe
+def archivo_media(request, media_id):
+    medios = Media.objects.filter(tipo_media='LOCAL')
+    if not request.user.is_staff:
+        medios = medios.filter(
+            pregunta__encuesta__in=Encuesta.objects.abiertas(),
+            opciones_media__pregunta_id=F('pregunta_id'),
+        ).distinct()
+    media = get_object_or_404(medios, pk=media_id)
+    if not media.content_type:
+        raise Http404
+    try:
+        archivo = media.archivo.open('rb')
+    except (OSError, SuspiciousFileOperation) as error:
+        raise Http404 from error
+    response = FileResponse(
+        archivo, content_type=media.content_type, filename=Path(media.archivo.name).name,
+        as_attachment=request.GET.get('descargar') == '1',
+    )
+    if media.content_type.startswith('video/'):
+        response.headers['Accept-Ranges'] = 'bytes'
+        rango = request.headers.get('Range')
+        if rango and 'If-Range' not in request.headers:
+            longitud = int(response.headers['Content-Length'])
+            segmento = media_byte_range(rango, longitud)
+            if segmento is None:
+                response.close()
+                return HttpResponse(status=416, headers={'Content-Range': f'bytes */{longitud}'})
+            inicio_byte, fin_byte = segmento
+            longitud_segmento = fin_byte - inicio_byte + 1
+            archivo.seek(inicio_byte)
+            response.streaming_content = media_chunks(archivo, longitud_segmento)
+            response.status_code = 206
+            response.headers['Content-Range'] = f'bytes {inicio_byte}-{fin_byte}/{longitud}'
+            response.headers['Content-Length'] = longitud_segmento
     return response
 
-def buscar_mejor_coincidencia(texto_buscado, lista_objetos, campo_comparar, umbral=0.8):
-    """
-    Busca en una lista de objetos Django cuál tiene el texto más parecido al buscado.
-    Retorna el objeto si la similitud supera el umbral (0.0 a 1.0).
-    """
-    mejor_objeto = None
-    mayor_similitud = 0.0
-    texto_buscado = str(texto_buscado).lower().strip()
 
-    for obj in lista_objetos:
-        texto_obj = str(getattr(obj, campo_comparar)).lower().strip()
-        similitud = SequenceMatcher(None, texto_buscado, texto_obj).ratio()
+def _eliminar(request, objeto, tipo, regreso, aviso):
+    if request.method == 'POST':
+        objeto.delete()
+        messages.success(request, 'El elemento se eliminó.')
+        return regreso
+    return render(request, 'core/eliminar.html', {
+        'objeto': objeto, 'tipo': tipo, 'regreso': regreso.url, 'aviso': aviso,
+    })
 
-        if similitud > mayor_similitud:
-            mayor_similitud = similitud
-            mejor_objeto = obj
 
-    if mayor_similitud >= umbral:
-        return mejor_objeto
-    return None
+@staff_required
+@require_http_methods(FORM_METHODS)
+def eliminar_encuesta(request, encuesta_id):
+    encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
+    return _eliminar(request, encuesta, 'encuesta', redirect('lista_encuestas'),
+                     'También se eliminarán sus categorías, opciones, referencias multimedia y votos.')
 
+
+@staff_required
+@require_http_methods(FORM_METHODS)
+def eliminar_pregunta(request, pregunta_id):
+    pregunta = _pregunta(pregunta_id)
+    return _eliminar(request, pregunta, 'categoría', redirect('lista_preguntas', encuesta_id=pregunta.encuesta_id),
+                     'También se eliminarán las opciones, referencias multimedia y votos de esta categoría.')
+
+
+@staff_required
+@require_http_methods(FORM_METHODS)
+def eliminar_opcion(request, opcion_id):
+    opcion = _opcion(opcion_id)
+    return _eliminar(request, opcion, 'opción', redirect('lista_opciones', pregunta_id=opcion.pregunta_id),
+                     'También se eliminarán los votos emitidos por esta opción.')
+
+
+@staff_required
+@require_http_methods(FORM_METHODS)
+def eliminar_media(request, media_id):
+    media = get_object_or_404(Media, pk=media_id, pregunta__encuesta__isnull=False)
+    regreso = redirect('lista_medias', pregunta_id=media.pregunta_id)
+    if request.method == 'POST':
+        with transaction.atomic():
+            archivo = media.archivo
+            nombre = archivo.name
+            media.delete()
+            if nombre and not Media.objects.filter(archivo=nombre).exists():
+                transaction.on_commit(lambda: archivo.storage.delete(nombre), robust=True)
+        messages.success(request, 'El recurso se eliminó.')
+        return regreso
+    return _eliminar(request, media, 'pieza multimedia', regreso, 'Se quitará el recurso de todas sus opciones asociadas.')
+
+
+@staff_required
+@require_safe
+def resultados(request, encuesta_id):
+    encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
+    grupos = resultados_encuesta(encuesta)
+    return render(request, 'core/resultados.html', {
+        'encuesta': encuesta, 'grupos': grupos, 'total_votos': sum(grupo['total_votos'] for grupo in grupos),
+    })
+
+
+@staff_required
+@require_safe
+def descargar_resultados(request, encuesta_id):
+    encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = 'Resultados'
+    hoja.freeze_panes = 'A2'
+    hoja.append(['Pregunta', 'Opción', 'Votos Totales', 'Porcentaje'])
+    for grupo in resultados_encuesta(encuesta):
+        for fila in grupo['resultados']:
+            hoja.append([None, None, fila['votos'], fila['porcentaje'] / 100])
+            ultima = hoja.max_row
+            for columna, texto in enumerate((grupo['pregunta'], fila['opcion']), start=1):
+                celda = hoja.cell(ultima, columna)
+                try:
+                    celda.value = str(texto)
+                except IllegalCharacterError:
+                    celda.value = ''.join(caracter for caracter in str(texto) if ord(caracter) >= 32 or caracter in '\t\r\n')
+                celda.data_type = 's'
+            hoja.cell(ultima, 4).number_format = '0.00%'
+    for columna, ancho in zip('ABCD', (45, 32, 15, 15)):
+        hoja.column_dimensions[columna].width = ancho
+    salida = io.BytesIO()
+    libro.save(salida)
+    salida.seek(0)
+    return FileResponse(salida, as_attachment=True, filename=f'resultados-encuesta-{encuesta.pk}.xlsx',
+                        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+@staff_required
+@require_http_methods(FORM_METHODS)
 def comparar_resultados(request):
-    encuestas = Encuesta.objects.all()
-    
-    if request.method == 'GET':
-        return render(request, 'core/comparar_resultados.html', {
-            'encuestas': encuestas
-        })
-    
-    if request.method == 'POST' and request.FILES.get('archivo'):
-        encuesta_id = request.POST.get('encuesta')
-        
-        if not encuesta_id:
-            messages.error(request, "Debes seleccionar una encuesta actual para comparar.")
-            return redirect('comparar_resultados')
-
-        encuesta_actual = get_object_or_404(Encuesta, id=encuesta_id)
-        archivo = request.FILES['archivo']
-
-        try:
-            df = pd.read_excel(archivo)
-            df.columns = df.columns.str.strip()
-        except Exception as e:
-            messages.error(request, f"Error al leer el archivo Excel: {e}")
-            return redirect('comparar_resultados')
-
-        col_votos = 'Votos' if 'Votos' in df.columns else 'Votos Totales' if 'Votos Totales' in df.columns else None
-        
-        if not col_votos:
-            messages.error(request, "El Excel debe tener una columna 'Votos' o 'Votos Totales'.")
-            return redirect('comparar_resultados')
-
-        if not {'Pregunta', 'Opción', 'Porcentaje'}.issubset(df.columns):
-            messages.error(request, "El archivo falta columnas. Requiere: Pregunta, Opción, Votos, Porcentaje")
-            return redirect('comparar_resultados')
-
-        todas_preguntas_db = list(encuesta_actual.preguntas.all())
-        comparacion_agrupada = {}
-
-        for index, fila in df.iterrows():
-            pregunta_txt_excel = str(fila['Pregunta']).strip()
-            opcion_txt_excel = str(fila['Opción']).strip()
-            
+    encuestas = Encuesta.objects.order_by('-fecha_creacion', '-pk')
+    contexto = {'encuestas': encuestas, 'seleccion': request.GET.get('encuesta', '')}
+    if request.method == 'POST':
+        seleccion = request.POST.get('encuesta', '')
+        contexto['seleccion'] = seleccion
+        archivo = request.FILES.get('archivo')
+        if not seleccion.isascii() or not seleccion.isdecimal() or len(seleccion) > 18 or not archivo:
+            messages.error(request, 'Selecciona una encuesta y un archivo Excel.')
+        else:
+            encuesta = get_object_or_404(encuestas, pk=int(seleccion))
             try:
-                votos_archivo = int(fila[col_votos])
-            except:
-                votos_archivo = 0
-
-            try:
-                porcentaje_archivo = float(str(fila['Porcentaje']).replace('%', '').strip())
-            except:
-                porcentaje_archivo = 0.0
-
-            pregunta_db = buscar_mejor_coincidencia(
-                pregunta_txt_excel, 
-                todas_preguntas_db, 
-                'pregunta', 
-                umbral=0.7
-            )
-
-            if not pregunta_db:
-                continue
-
-            todas_opciones_pregunta = list(pregunta_db.opciones.all())
-            opcion_db = buscar_mejor_coincidencia(
-                opcion_txt_excel,
-                todas_opciones_pregunta,
-                'opcion',
-                umbral=0.75
-            )
-
-            if not opcion_db:
-                continue
-
-            votos_reales = Formulario.objects.filter(pregunta=pregunta_db, opcion=opcion_db).count()
-            total_votos_pregunta = Formulario.objects.filter(pregunta=pregunta_db).count()
-            
-            if total_votos_pregunta > 0:
-                porcentaje_real = (votos_reales / total_votos_pregunta) * 100
+                grupos, omitidas = comparar(encuesta, leer_resultados(archivo))
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
             else:
-                porcentaje_real = 0
+                contexto.update(grupos=grupos, omitidas=omitidas, encuesta=encuesta, archivo=archivo.name)
+    return render(request, 'core/comparar_resultados.html', contexto)
 
-            diferencia_votos = votos_reales - votos_archivo
-            diferencia_porcentaje = porcentaje_real - porcentaje_archivo
 
-            titulo_pregunta = pregunta_db.pregunta
+@require_safe
+def home(request):
+    return redirect('portada')
 
-            if titulo_pregunta not in comparacion_agrupada:
-                comparacion_agrupada[titulo_pregunta] = {
-                    'titulo': titulo_pregunta,
-                    'opciones': [],
-                    'total_votos_archivo': 0,
-                    'total_votos_actual': 0
-                }
 
-            comparacion_agrupada[titulo_pregunta]['total_votos_archivo'] += votos_archivo
-            comparacion_agrupada[titulo_pregunta]['total_votos_actual'] += votos_reales
+@require_safe
+def mantenimiento(request):
+    return render(request, 'core/mantenimiento.html', status=503)
 
-            comparacion_agrupada[titulo_pregunta]['opciones'].append({
-                'texto': opcion_db.opcion,
-                'texto_antiguo': opcion_txt_excel,
-                'votos_archivo': votos_archivo,
-                'porcentaje_archivo': round(porcentaje_archivo, 1),
-                'votos_actual': votos_reales,
-                'porcentaje_actual': round(porcentaje_real, 1),
-                'diferencia_votos': diferencia_votos,
-                'diferencia_porcentaje': round(diferencia_porcentaje, 1),
-                'crecimiento': diferencia_votos > 0,
-                'igual': diferencia_votos == 0
-            })
 
-        lista_resultados = list(comparacion_agrupada.values())
+def error_403(request, exception):
+    return render(request, 'core/error.html', {
+        'codigo': 403, 'titulo': 'Acceso restringido', 'detalle': 'Esta página requiere permisos de gestión.',
+    }, status=403)
 
-        return render(request, 'core/comparar_resultados.html', {
-            'encuestas': Encuesta.objects.all(),
-            'resultados_agrupados': lista_resultados,
-            'encuesta_seleccionada': encuesta_actual,
-            'nombre_archivo': archivo.name
-        })
 
-    return render(request, 'core/comparar_resultados.html', {'encuestas': encuestas})
+def error_csrf(request, reason=''):
+    return render(request, 'core/error.html', {
+        'codigo': 403, 'titulo': 'No se pudo validar la solicitud',
+        'detalle': 'Vuelve a abrir la página antes de enviar el formulario.',
+    }, status=403)
 
-# REST Framework Viewsets
-class PreguntaViewSet(viewsets.ModelViewSet):
-    queryset = Pregunta.objects.all()
+
+def error_404(request, exception=None):
+    return render(request, 'core/error.html', {
+        'codigo': 404, 'titulo': 'Página no encontrada', 'detalle': 'Revisa el enlace o vuelve a la portada.',
+    }, status=404)
+
+
+def error_500(request):
+    return render(request, 'core/error.html', {
+        'codigo': 500, 'titulo': 'Ocurrió un error', 'detalle': 'Vuelve a intentarlo en unos minutos.',
+    }, status=500)
+
+
+class PreguntaViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Pregunta.objects.order_by('pk').prefetch_related('opciones__medias')
     serializer_class = PreguntaSerializer
 
-class OpcionViewSet(viewsets.ModelViewSet):
-    queryset = Opcion.objects.all()
+
+class OpcionViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Opcion.objects.order_by('pk').prefetch_related('medias')
     serializer_class = OpcionSerializer

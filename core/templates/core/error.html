@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}{{ titulo }} · Awards 2026{% endblock %}
+{% block content %}
+<section class="card confirmation">
+    <p class="kicker">Error {{ codigo }}</p>
+    <h1>{{ titulo }}</h1>
+    <p>{{ detalle }}</p>
+    <a class="button button-primary" href="{% url 'portada' %}">Volver a la portada <span aria-hidden="true">→</span></a>
+</section>
+{% endblock %}

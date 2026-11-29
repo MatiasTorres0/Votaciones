@@ -15,6 +15,10 @@ venv/
 env/
 ENV/
 .venv
+.local-deps/
+.verification-*/
+output/playwright/
+.playwright-cli/
 
 # Variables de entorno
 .env

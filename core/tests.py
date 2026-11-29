@@ -1,105 +1,290 @@
-#!/usr/bin/env python
-"""
-Unit tests for URL resolution and survey deletion functionality
-"""
+import io
+from datetime import timedelta
+from tempfile import TemporaryDirectory
 
-from django.test import TestCase, Client
-from django.urls import reverse, resolve
-from django.contrib.auth.models import User
-from django.urls.exceptions import Resolver404
-from core.models import Encuesta
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
+from django.test import Client, TestCase, override_settings
+from django.urls import resolve, reverse
+from django.utils import timezone
+from openpyxl import Workbook, load_workbook
+from PIL import Image
+
+from .models import Encuesta, Formulario, Media, Opcion, Pregunta
+from .security import LOGIN_LIMIT
+
+User = get_user_model()
 
 
-class SurveyDeletionURLTests(TestCase):
-    """Test suite for survey deletion URL resolution and functionality"""
-    
+class Flujos2026(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user(username='organizacion', is_staff=True)
+        cls.votante = User.objects.create_user(username='Finalista', password='cuenta-de-prueba-2026')
+        cls.encuesta = Encuesta.objects.create(titulo='Premios de prueba 2026')
+        cls.pregunta = Pregunta.objects.create(encuesta=cls.encuesta, pregunta='Mejor clip')
+        cls.opcion = Opcion.objects.create(pregunta=cls.pregunta, opcion='Clip Uno')
+        cls.alternativa = Opcion.objects.create(pregunta=cls.pregunta, opcion='Clip Dos')
+        cls.otra_pregunta = Pregunta.objects.create(encuesta=cls.encuesta, pregunta='Mejor estreno')
+        cls.otra_opcion = Opcion.objects.create(pregunta=cls.otra_pregunta, opcion='Estreno Uno')
+
     def setUp(self):
-        """Set up test data"""
-        self.client = Client()
-        self.user = User.objects.create_user(
-            username='testuser',
-            password='testpass123'
-        )
-        self.encuesta = Encuesta.objects.create(
-            titulo='Test Survey',
-            descripcion='Test Description'
-        )
-    
-    def test_eliminar_encuesta_url_resolution(self):
-        """Test that the eliminar_encuesta URL resolves correctly"""
-        # Test URL reversal
-        url = reverse('eliminar_encuesta', kwargs={'encuesta_id': self.encuesta.id})
-        self.assertEqual(url, f'/eliminar_encuesta/{self.encuesta.id}/')
-        
-        # Test URL resolution
-        resolver = resolve(f'/eliminar_encuesta/{self.encuesta.id}/')
-        self.assertEqual(resolver.view_name, 'eliminar_encuesta')
-        self.assertEqual(resolver.func.__name__, 'eliminar_encuesta')
-    
-    def test_wrong_url_pattern_fails(self):
-        """Test that incorrect URL patterns fail to resolve"""
-        with self.assertRaises(Resolver404):
-            resolve('/encuestas/eliminar/10/')
-    
-    def test_eliminar_encuesta_requires_login(self):
-        """Test that survey deletion requires authentication"""
-        response = self.client.get(f'/eliminar_encuesta/{self.encuesta.id}/')
-        # Should redirect to login since user is not authenticated
-        self.assertEqual(response.status_code, 302)
-        self.assertIn('login', response.url)
-    
-    def test_eliminar_encuesta_with_authentication(self):
-        """Test survey deletion with authenticated user"""
-        self.client.login(username='testuser', password='testpass123')
-        response = self.client.get(f'/eliminar_encuesta/{self.encuesta.id}/')
-        # Should redirect after successful deletion
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, '/lista_encuestas/')
-    
-    def test_eliminar_encuesta_with_invalid_id(self):
-        """Test survey deletion with non-existent ID"""
-        self.client.login(username='testuser', password='testpass123')
-        response = self.client.get('/eliminar_encuesta/99999/')
-        # Should return 404 for non-existent survey
-        self.assertEqual(response.status_code, 404)
+        cache.clear()
 
+    def votar(self, pregunta=None, opcion=None):
+        return reverse('votaciones', args=[(pregunta or self.pregunta).pk, (opcion or self.opcion).pk])
 
-class SurveyURLPatternTests(TestCase):
-    """Test suite for all survey-related URL patterns"""
-    
-    def test_all_survey_url_patterns(self):
-        """Test that all survey-related URL patterns work correctly"""
-        patterns_to_test = [
-            ('lista_encuestas', {}, '/lista_encuestas/'),
-            ('crear_encuesta', {}, '/crear_encuesta/'),
-            ('editar_encuesta', {'encuesta_id': 1}, '/editar_encuesta/1/'),
-            ('eliminar_encuesta', {'encuesta_id': 1}, '/eliminar_encuesta/1/'),
+    def test_portada_publica_y_voto_requiere_cuenta(self):
+        self.assertContains(self.client.get(reverse('portada')), 'Mejor clip')
+        self.assertRedirects(
+            self.client.get(self.votar()), f"{reverse('login')}?next={self.votar()}",
+        )
+        self.assertEqual(self.client.post(reverse('inicio'), {'nombre_twitch': 'Finalista'}).status_code, 405)
+        self.assertEqual(Formulario.objects.count(), 0)
+
+    def test_voto_usa_la_ruta_y_no_cambia_si_se_reenvia(self):
+        self.client.force_login(self.votante)
+        self.assertContains(self.client.get(self.votar()), 'Confirmar voto')
+        self.assertEqual(Formulario.objects.count(), 0)
+        self.assertRedirects(
+            self.client.post(self.votar(), {'pregunta': self.otra_pregunta.pk, 'opcion': self.otra_opcion.pk}),
+            reverse('inicio'),
+        )
+        voto = Formulario.objects.get()
+        self.assertEqual((voto.pregunta, voto.opcion, voto.votante), (self.pregunta, self.opcion, self.votante))
+        self.votante.username = 'NuevoNombre'
+        self.votante.save()
+        self.client.post(self.votar(opcion=self.alternativa))
+        self.assertEqual(Formulario.objects.count(), 1)
+        self.assertContains(self.client.get(reverse('inicio')), '1 de 2 completadas')
+
+    def test_voto_rechaza_combinacion_invalida(self):
+        self.client.force_login(self.votante)
+        self.assertEqual(self.client.post(self.votar(opcion=self.otra_opcion)).status_code, 404)
+        self.assertEqual(Formulario.objects.count(), 0)
+
+    def test_integridad_unica_en_base_de_datos(self):
+        datos = {'pregunta': self.pregunta, 'opcion': self.opcion, 'votante': self.votante}
+        Formulario.objects.create(**datos)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Formulario.objects.create(**datos)
+
+    def test_voto_legacy_del_mismo_apodo_se_respeta(self):
+        Formulario.objects.create(pregunta=self.pregunta, opcion=self.opcion, usuario='finalista')
+        self.client.force_login(self.votante)
+        self.assertRedirects(self.client.post(self.votar(opcion=self.alternativa)), reverse('inicio'))
+        self.assertEqual(Formulario.objects.count(), 1)
+
+    def test_voto_legacy_inconsistente_no_bloquea_una_opcion_valida(self):
+        Formulario.objects.create(pregunta=self.pregunta, opcion=self.otra_opcion, usuario='finalista')
+        self.client.force_login(self.votante)
+        self.client.post(self.votar())
+        self.assertTrue(Formulario.objects.filter(votante=self.votante, opcion=self.opcion).exists())
+        self.assertContains(self.client.get(reverse('inicio')), '1 de 2 completadas')
+
+    def test_programacion_aplica_sin_guardar_y_cierre_sin_fecha_de_inicio(self):
+        ahora = timezone.now()
+        self.client.force_login(self.votante)
+        self.encuesta.estado = 'PROGRAMADA'
+        self.encuesta.fecha_inicio = ahora + timedelta(hours=1)
+        self.encuesta.save()
+        self.assertNotContains(self.client.get(reverse('inicio')), 'Mejor clip')
+        self.client.post(self.votar())
+        self.assertFalse(Formulario.objects.exists())
+        Encuesta.objects.filter(pk=self.encuesta.pk).update(fecha_inicio=ahora - timedelta(hours=1))
+        self.assertContains(self.client.get(reverse('inicio')), 'Mejor clip')
+        Encuesta.objects.filter(pk=self.encuesta.pk).update(
+            estado='ACTIVA', fecha_inicio=None, fecha_fin=ahora - timedelta(seconds=1)
+        )
+        self.client.post(self.votar())
+        self.assertFalse(Formulario.objects.exists())
+
+    def test_cierre_manual_con_fecha_de_inicio_futura(self):
+        self.encuesta.estado = 'TERMINADA'
+        self.encuesta.fecha_inicio = timezone.now() + timedelta(hours=1)
+        self.encuesta.save()
+        self.assertEqual(self.encuesta.estado_actual, 'TERMINADA')
+        self.assertNotContains(self.client.get(reverse('inicio')), self.encuesta.titulo)
+
+    def test_panel_api_y_reportes_privados(self):
+        rutas = [
+            reverse('lista_encuestas'), reverse('comparar_resultados'),
+            reverse('resultados', args=[self.encuesta.pk]), reverse('descargar_resultados', args=[self.encuesta.pk]),
         ]
-        
-        for pattern_name, kwargs, expected_url in patterns_to_test:
-            with self.subTest(pattern=pattern_name):
-                # Test URL reversal
-                url = reverse(pattern_name, kwargs=kwargs)
-                self.assertEqual(url, expected_url)
-                
-                # Test URL resolution (except for delete which requires auth)
-                if pattern_name != 'eliminar_encuesta':
-                    resolver = resolve(expected_url)
-                    self.assertEqual(resolver.view_name, pattern_name)
+        for url in rutas:
+            self.assertEqual(self.client.get(url).status_code, 302)
+        api = reverse('pregunta-list')
+        self.assertEqual(self.client.get(api).status_code, 403)
+        self.client.force_login(self.votante)
+        for url in rutas:
+            self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(api).status_code, 403)
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(api).status_code, 200)
+        self.assertEqual(self.client.post(api, {'pregunta': 'Nueva'}).status_code, 405)
 
+    def test_rutas_del_panel_renderizan_y_filtro_selecciona(self):
+        self.client.force_login(self.staff)
+        for nombre, args in [
+            ('lista_encuestas', []), ('crear_encuesta', []), ('editar_encuesta', [self.encuesta.pk]),
+            ('lista_preguntas', [self.encuesta.pk]), ('crear_pregunta', [self.encuesta.pk]),
+            ('editar_pregunta', [self.pregunta.pk]), ('lista_opciones', [self.pregunta.pk]),
+            ('crear_opcion', [self.pregunta.pk]), ('editar_opcion', [self.opcion.pk]),
+            ('lista_medias', [self.pregunta.pk]), ('crear_media', [self.pregunta.pk]),
+            ('resultados', [self.encuesta.pk]), ('comparar_resultados', []),
+        ]:
+            with self.subTest(nombre=nombre):
+                self.assertEqual(self.client.get(reverse(nombre, args=args)).status_code, 200)
+        self.assertNotContains(
+            self.client.get(reverse('lista_encuestas'), {'estado': 'PROGRAMADA'}), self.encuesta.titulo
+        )
 
-# Additional test to verify the fix
-class JavaScriptURLFixTests(TestCase):
-    """Test to verify the JavaScript URL fix"""
-    
-    def test_javascript_url_correction(self):
-        """Verify that the JavaScript code now uses the correct URL pattern"""
-        # Read the template file to check the JavaScript code
-        with open('core/templates/listar/lista_encuestas.html', 'r', encoding='utf-8') as f:
-            content = f.read()
-        
-        # Check that the old incorrect URL pattern is not present
-        self.assertNotIn('/encuestas/eliminar/', content)
-        
-        # Check that the new correct URL pattern is present
-        self.assertIn('/eliminar_encuesta/', content)
+    def test_crear_encuesta_y_categoria_con_fechas_validadas(self):
+        self.client.force_login(self.staff)
+        url = reverse('crear_encuesta')
+        datos = {
+            'titulo': 'Temporada de prueba', 'estado': 'ACTIVA',
+            'fecha_inicio': '2099-01-02T13:00', 'fecha_fin': '2099-01-01T14:00',
+        }
+        self.assertContains(self.client.post(url, datos), 'El cierre debe ser posterior a la apertura.')
+        datos['fecha_fin'] = '2099-01-03T14:00'
+        respuesta = self.client.post(url, datos)
+        encuesta = Encuesta.objects.get(titulo=datos['titulo'])
+        self.assertRedirects(respuesta, reverse('lista_preguntas', args=[encuesta.pk]))
+        self.assertContains(self.client.get(reverse('editar_encuesta', args=[encuesta.pk])), datos['fecha_inicio'])
+        respuesta = self.client.post(reverse('crear_pregunta', args=[encuesta.pk]), {'pregunta': 'Nueva categoría'})
+        pregunta = encuesta.preguntas.get()
+        self.assertRedirects(respuesta, reverse('lista_opciones', args=[pregunta.pk]))
+
+    def test_eliminacion_csrf_y_metodo(self):
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(self.staff)
+        url = reverse('eliminar_encuesta', args=[self.encuesta.pk])
+        self.assertEqual(resolve(url).url_name, 'eliminar_encuesta')
+        self.assertContains(self.client.get(url), 'Confirmar eliminación')
+        self.assertTrue(Encuesta.objects.filter(pk=self.encuesta.pk).exists())
+        self.assertEqual(self.client.post(url).status_code, 403)
+        token = self.client.cookies['csrftoken'].value
+        self.assertRedirects(self.client.post(url, {'csrfmiddlewaretoken': token}), reverse('lista_encuestas'))
+        self.assertFalse(Encuesta.objects.filter(pk=self.encuesta.pk).exists())
+
+    def test_voto_y_cierre_de_sesion_protegidos_por_csrf(self):
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(self.votante)
+        self.assertEqual(self.client.post(self.votar()).status_code, 403)
+        self.assertEqual(self.client.get(reverse('logout')).status_code, 405)
+        self.assertEqual(self.client.post(reverse('logout')).status_code, 403)
+
+    def test_multimedia_valida_archivo_url_y_categoria(self):
+        self.client.force_login(self.staff)
+        agregar = reverse('crear_media', args=[self.pregunta.pk])
+        respuesta = self.client.post(agregar, {
+            'tipo_media': 'YOUTUBE', 'url_youtube': 'https://youtube.com.example.org/watch?v=dQw4w9WgXcQ',
+        })
+        self.assertContains(respuesta, 'Ingresa un enlace válido a un video de YouTube.')
+        self.assertContains(self.client.post(agregar, {
+            'tipo_media': 'LOCAL', 'archivo': SimpleUploadedFile('miniatura.png', b'contenido invalido'),
+        }), 'No se pudo leer la imagen.')
+        respuesta = self.client.post(agregar, {
+            'tipo_media': 'YOUTUBE', 'url_youtube': 'https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ',
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        pieza = Media.objects.get()
+        self.assertEqual(pieza.get_youtube_embed_url(), 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0')
+        respuesta = self.client.post(reverse('editar_opcion', args=[self.otra_opcion.pk]), {
+            'opcion': 'Otra opción', 'color': '#c0ffee', 'medias': [pieza.pk],
+        })
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(self.otra_opcion.medias.exists())
+
+    def test_subida_local_y_acceso_solo_cuando_la_opcion_esta_publicada(self):
+        self.client.force_login(self.staff)
+        with TemporaryDirectory() as carpeta, override_settings(MEDIA_ROOT=carpeta):
+            imagen = io.BytesIO()
+            Image.new('RGB', (8, 8), 'purple').save(imagen, format='PNG')
+            self.assertEqual(self.client.post(reverse('crear_media', args=[self.pregunta.pk]), {
+                'tipo_media': 'LOCAL', 'archivo': SimpleUploadedFile('imagen.png', imagen.getvalue()),
+            }).status_code, 302)
+            pieza = Media.objects.get()
+            self.assertEqual(Client().get(pieza.content_url).status_code, 404)
+            self.assertEqual(self.client.post(reverse('editar_opcion', args=[self.opcion.pk]), {
+                'opcion': self.opcion.opcion, 'color': '#112233', 'medias': [pieza.pk],
+            }).status_code, 302)
+            respuesta = Client().get(pieza.content_url)
+            self.assertEqual(respuesta.headers['Content-Type'], 'image/png')
+            self.assertEqual(b''.join(respuesta.streaming_content), imagen.getvalue())
+            respuesta.close()
+            Encuesta.objects.filter(pk=self.encuesta.pk).update(estado='TERMINADA')
+            self.assertEqual(Client().get(pieza.content_url).status_code, 404)
+            self.assertEqual(self.client.get(reverse('eliminar_media', args=[pieza.pk])).status_code, 200)
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.client.post(reverse('eliminar_media', args=[pieza.pk])).status_code, 302)
+            self.assertFalse(pieza.archivo.storage.exists(pieza.archivo.name))
+
+    def test_excel_conserva_texto_y_porcentajes_y_permite_comparar(self):
+        self.client.force_login(self.staff)
+        self.pregunta.pregunta = '=1+2'
+        self.pregunta.save()
+        Formulario.objects.create(pregunta=self.pregunta, opcion=self.opcion, usuario='legacy')
+        url = reverse('descargar_resultados', args=[self.encuesta.pk])
+        respuesta = self.client.get(url)
+        contenido = b''.join(respuesta.streaming_content)
+        hoja = load_workbook(io.BytesIO(contenido)).active
+        self.assertEqual((hoja['A2'].value, hoja['A2'].data_type), ('=1+2', 's'))
+        self.assertEqual((hoja['C2'].value, hoja['D2'].value), (1, 1))
+        comparacion = self.client.post(reverse('comparar_resultados'), {
+            'encuesta': self.encuesta.pk, 'archivo': SimpleUploadedFile('resultados.xlsx', contenido),
+        })
+        self.assertContains(comparacion, 'Clip Uno')
+        self.assertContains(comparacion, '100%')
+        self.assertNotContains(comparacion, 'Se omitieron')
+
+    def test_video_admite_reproduccion_por_rangos(self):
+        self.client.force_login(self.staff)
+        with TemporaryDirectory() as carpeta, override_settings(MEDIA_ROOT=carpeta):
+            video = b'1234ftyp' + bytes(range(30))
+            pieza = Media.objects.create(
+                pregunta=self.pregunta, archivo=SimpleUploadedFile('video.mp4', video),
+            )
+            self.opcion.medias.add(pieza)
+            respuesta = Client().get(pieza.content_url, headers={'Range': 'bytes=8-12'})
+            self.assertEqual(respuesta.status_code, 206)
+            self.assertEqual(respuesta.headers['Content-Range'], f'bytes 8-12/{len(video)}')
+            self.assertEqual(b''.join(respuesta.streaming_content), video[8:13])
+            respuesta.close()
+            respuesta = Client().get(pieza.content_url, headers={'Range': 'bytes=-3'})
+            self.assertEqual(b''.join(respuesta.streaming_content), video[-3:])
+            respuesta.close()
+            respuesta = Client().get(pieza.content_url, headers={'Range': 'bytes=1000-'})
+            self.assertEqual(respuesta.status_code, 416)
+
+    def test_excel_invalido_devuelve_mensaje(self):
+        self.client.force_login(self.staff)
+        url = reverse('comparar_resultados')
+        respuesta = self.client.post(url, {
+            'encuesta': self.encuesta.pk, 'archivo': SimpleUploadedFile('invalido.xlsx', b'no es xlsx'),
+        })
+        self.assertContains(respuesta, 'No se pudo leer un archivo Excel válido.')
+        libro = Workbook()
+        libro.active.append(['Pregunta', 'Opción', 'Votos', 'Porcentaje'])
+        libro.active.append(['Mejor clip', 'Clip Uno', 0, 'nan'])
+        salida = io.BytesIO()
+        libro.save(salida)
+        respuesta = self.client.post(url, {
+            'encuesta': self.encuesta.pk, 'archivo': SimpleUploadedFile('invalido.xlsx', salida.getvalue()),
+        })
+        self.assertContains(respuesta, 'La fila 2 contiene un valor inválido.')
+
+    def test_login_limitado_y_cabeceras(self):
+        url = reverse('login')
+        for _ in range(LOGIN_LIMIT):
+            self.client.post(url, {'username': self.votante.username, 'password': 'incorrecta'})
+        self.assertContains(self.client.post(url, {
+            'username': self.votante.username, 'password': 'cuenta-de-prueba-2026',
+        }), 'Demasiados intentos de acceso.')
+        respuesta = self.client.get(reverse('portada'))
+        self.assertIn("script-src 'self'", respuesta.headers['Content-Security-Policy'])
+        self.assertEqual(respuesta.headers['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(respuesta.headers['X-Frame-Options'], 'DENY')

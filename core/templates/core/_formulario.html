@@ -1,0 +1,17 @@
+<a class="back-link" href="{{ regreso }}"><span aria-hidden="true">←</span> {{ volver|default:"Volver" }}</a>
+<section class="workspace editor">
+    <header class="page-heading">
+        {% if contexto %}<p class="kicker">{{ contexto }}</p>{% endif %}
+        <h1>{{ titulo }}</h1>
+        {% if detalle %}<p>{{ detalle }}</p>{% endif %}
+    </header>
+    <form class="card site-form" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}>
+        {% csrf_token %}
+        {% include 'core/_campos.html' %}
+        <div class="actions form-actions">
+            <button class="button button-primary" type="submit">{{ guardar }} <span aria-hidden="true">→</span></button>
+            <a class="button button-outline" href="{{ regreso }}">Cancelar</a>
+        </div>
+    </form>
+    {% if multimedia %}<a class="text-link" href="{{ multimedia }}">Gestionar multimedia de la categoría <span aria-hidden="true">→</span></a>{% endif %}
+</section>

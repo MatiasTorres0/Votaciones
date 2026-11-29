@@ -1,0 +1,3 @@
+{% with estado=encuesta.estado_actual %}
+<span class="badge badge-{{ estado }}">{% if estado == 'ACTIVA' %}Abierta{% elif estado == 'PROGRAMADA' %}Programada{% else %}Cerrada{% endif %}</span>
+{% endwith %}
