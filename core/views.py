@@ -8,6 +8,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Prefetch, Q
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
@@ -15,7 +16,8 @@ from openpyxl import Workbook
 from openpyxl.utils.exceptions import IllegalCharacterError
 from rest_framework import viewsets
 
-from .forms import EncuestaForm, MediaForm, OpcionForm, PreguntaForm
+from .forms import EncuestaForm, MediaForm, OpcionForm, PreguntaForm, VincularMediaForm
+from .gestion import url_editor
 from .models import Encuesta, Formulario, Media, Opcion, Pregunta
 from .reportes import comparar, leer_resultados, resultados_encuesta
 from .security import staff_required
@@ -70,6 +72,7 @@ def inicio(request):
 @login_required
 @require_http_methods(FORM_METHODS)
 def votaciones(request, pregunta_id, opcion_id):
+    regreso = f"{reverse('inicio')}#categoria-{pregunta_id}"
     opciones = Opcion.objects.select_related('pregunta__encuesta').prefetch_related(
         Prefetch('medias', Media.objects.filter(pregunta_id=pregunta_id).order_by('pk'))
     )
@@ -81,7 +84,7 @@ def votaciones(request, pregunta_id, opcion_id):
             return redirect('inicio')
         if votos_de(request.user).filter(pregunta_id=pregunta_id).exists():
             messages.info(request, 'Ya registraste un voto en esta categoría.')
-            return redirect('inicio')
+            return redirect(regreso)
         return render(request, 'core/votacion.html', {'opcion': opcion, 'pregunta': opcion.pregunta})
 
     try:
@@ -92,7 +95,7 @@ def votaciones(request, pregunta_id, opcion_id):
                 return redirect('inicio')
             if votos_de(request.user).filter(pregunta_id=pregunta_id).exists():
                 messages.info(request, 'Ya registraste un voto en esta categoría.')
-                return redirect('inicio')
+                return redirect(regreso)
 
             nombre = request.user.username[:100]
             Formulario.objects.create(
@@ -104,7 +107,7 @@ def votaciones(request, pregunta_id, opcion_id):
         messages.info(request, 'Ya registraste un voto en esta categoría.')
     else:
         messages.success(request, f'Voto registrado por {opcion.opcion}.')
-    return redirect('inicio')
+    return redirect(regreso)
 
 
 @staff_required
@@ -118,14 +121,19 @@ def lista_encuestas(request):
     ).order_by('-fecha_creacion', '-pk')
     if busqueda:
         encuestas = encuestas.filter(titulo__icontains=busqueda)
-    encuestas = list(encuestas)
-    totales = {estado: sum(e.estado_actual == estado for e in encuestas) for estado, _ in Encuesta.ESTADO}
-    if filtro in totales:
-        encuestas = [encuesta for encuesta in encuestas if encuesta.estado_actual == filtro]
+    grupos = {estado: [] for estado in ('ACTIVA', 'PROGRAMADA', 'TERMINADA')}
+    for encuesta in encuestas:
+        grupos.get(encuesta.estado_actual, grupos['TERMINADA']).append(encuesta)
+    if filtro in grupos:
+        encuestas = grupos[filtro]
+    else:
+        filtro = ''
+        encuestas = [encuesta for grupo in grupos.values() for encuesta in grupo]
 
     return render(request, 'listar/lista_encuestas.html', {
-        'encuestas': encuestas, 'estados': Encuesta.ESTADO, 'filtro': filtro, 'busqueda': busqueda,
-        'activas': totales['ACTIVA'], 'programadas': totales['PROGRAMADA'], 'cerradas': totales['TERMINADA'],
+        'encuestas': encuestas, 'filtro': filtro, 'busqueda': busqueda,
+        'total_encuestas': sum(len(grupo) for grupo in grupos.values()),
+        'activas': len(grupos['ACTIVA']), 'programadas': len(grupos['PROGRAMADA']), 'cerradas': len(grupos['TERMINADA']),
     })
 
 
@@ -148,18 +156,8 @@ def editar_encuesta(request, encuesta_id):
     if form.is_valid():
         form.save()
         messages.success(request, 'Cambios guardados.')
-        return redirect('lista_encuestas')
+        return redirect('lista_preguntas', encuesta_id=encuesta.pk)
     return render(request, 'editar/editar_encuesta.html', {'form': form, 'encuesta': encuesta})
-
-
-@staff_required
-@require_safe
-def lista_preguntas(request, encuesta_id):
-    encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
-    preguntas = encuesta.preguntas.annotate(
-        total_opciones=Count('opciones', distinct=True), total_medias=Count('medias', distinct=True)
-    ).order_by('pk')
-    return render(request, 'listar/lista_preguntas.html', {'encuesta': encuesta, 'preguntas': preguntas})
 
 
 @staff_required
@@ -170,7 +168,7 @@ def crear_pregunta(request, encuesta_id):
     if form.is_valid():
         pregunta = form.save()
         messages.success(request, 'Categoría creada. Agrega las opciones de voto.')
-        return redirect('lista_opciones', pregunta_id=pregunta.pk)
+        return redirect(url_editor(encuesta.pk, pregunta.pk))
     return render(request, 'crear/crear_pregunta.html', {'form': form, 'encuesta': encuesta})
 
 
@@ -182,7 +180,7 @@ def editar_pregunta(request, pregunta_id):
     if form.is_valid():
         form.save()
         messages.success(request, 'Categoría actualizada.')
-        return redirect('lista_preguntas', encuesta_id=pregunta.encuesta_id)
+        return redirect(url_editor(pregunta.encuesta_id, pregunta.pk))
     return render(request, 'editar/editar_pregunta.html', {'form': form, 'pregunta': pregunta})
 
 
@@ -200,8 +198,7 @@ def _opcion(opcion_id):
 @require_safe
 def lista_opciones(request, pregunta_id):
     pregunta = _pregunta(pregunta_id)
-    opciones = pregunta.opciones.annotate(total_medias=Count('medias')).order_by('pk')
-    return render(request, 'listar/lista_opciones.html', {'pregunta': pregunta, 'opciones': opciones})
+    return redirect(url_editor(pregunta.encuesta_id, pregunta.pk))
 
 
 @staff_required
@@ -213,7 +210,7 @@ def crear_opcion(request, pregunta_id):
         with transaction.atomic():
             form.save()
         messages.success(request, 'Opción creada.')
-        return redirect('lista_opciones', pregunta_id=pregunta.pk)
+        return redirect(url_editor(pregunta.encuesta_id, pregunta.pk))
     return render(request, 'crear/crear_opcion.html', {'form': form, 'pregunta': pregunta})
 
 
@@ -226,8 +223,68 @@ def editar_opcion(request, opcion_id):
         with transaction.atomic():
             form.save()
         messages.success(request, 'Opción actualizada.')
-        return redirect('lista_opciones', pregunta_id=opcion.pregunta_id)
+        return redirect(url_editor(opcion.pregunta.encuesta_id, opcion.pregunta_id))
     return render(request, 'editar/editar_opcion.html', {'form': form, 'opcion': opcion})
+
+
+def _guardar_multimedia_opcion(form, opcion):
+    pieza = form.save(commit=False)
+    try:
+        with transaction.atomic():
+            pieza.save()
+            opcion.medias.add(pieza)
+    except Exception:
+        if pieza.archivo and pieza.archivo._committed:
+            pieza.archivo.delete(save=False)
+        raise
+
+
+@staff_required
+@require_http_methods(FORM_METHODS)
+def multimedia_opcion(request, opcion_id):
+    opcion = _opcion(opcion_id)
+    asociado = opcion.medias.filter(pregunta_id=opcion.pregunta_id)
+    accion = request.POST.get('accion') if request.method == 'POST' else None
+    es_panel = request.headers.get('X-Editor-Dialog') == '1'
+    form = MediaForm(
+        request.POST if accion == 'crear' else None,
+        request.FILES if accion == 'crear' else None,
+        instance=Media(pregunta=opcion.pregunta),
+    )
+    vincular = VincularMediaForm(request.POST if accion == 'vincular' else None, opcion=opcion)
+    mensaje = ''
+    if accion == 'crear' and form.is_valid():
+        _guardar_multimedia_opcion(form, opcion)
+        mensaje = 'Multimedia agregada a la opción.'
+    elif accion == 'vincular' and vincular.is_valid():
+        opcion.medias.add(vincular.cleaned_data['recurso'])
+        mensaje = 'Recurso asociado a la opción.'
+    elif accion == 'quitar':
+        recurso = request.POST.get('recurso', '')
+        if not recurso.isascii() or not recurso.isdecimal() or len(recurso) > 18:
+            raise Http404
+        pieza = get_object_or_404(asociado, pk=int(recurso))
+        opcion.medias.remove(pieza)
+        mensaje = 'Recurso quitado de la opción. Sigue en la biblioteca de la categoría.'
+
+    if mensaje:
+        if not es_panel:
+            messages.success(request, mensaje)
+            return redirect('multimedia_opcion', opcion_id=opcion.pk)
+        form = MediaForm(instance=Media(pregunta=opcion.pregunta))
+        vincular = VincularMediaForm(opcion=opcion)
+
+    recursos = list(asociado.order_by('-fecha_creacion', '-pk'))
+    plantilla = 'gestion/_multimedia_opcion.html' if es_panel else 'gestion/multimedia_opcion.html'
+    return render(request, plantilla, {
+        'opcion': opcion,
+        'form': form,
+        'vincular': vincular,
+        'hay_recursos': vincular.fields['recurso'].queryset.exists(),
+        'recursos': recursos,
+        'mensaje': mensaje,
+        'regreso': url_editor(opcion.pregunta.encuesta_id, opcion.pregunta_id),
+    })
 
 
 @staff_required
@@ -323,7 +380,7 @@ def eliminar_pregunta(request, pregunta_id):
 @require_http_methods(FORM_METHODS)
 def eliminar_opcion(request, opcion_id):
     opcion = _opcion(opcion_id)
-    return _eliminar(request, opcion, 'opción', redirect('lista_opciones', pregunta_id=opcion.pregunta_id),
+    return _eliminar(request, opcion, 'opción', redirect(url_editor(opcion.pregunta.encuesta_id, opcion.pregunta_id)),
                      'También se eliminarán los votos emitidos por esta opción.')
 
 
@@ -349,8 +406,21 @@ def eliminar_media(request, media_id):
 def resultados(request, encuesta_id):
     encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
     grupos = resultados_encuesta(encuesta)
+    for grupo in grupos:
+        filas = grupo['resultados']
+        filas.sort(key=lambda fila: -fila['votos'])
+        puestos = {}
+        for posicion, fila in enumerate(filas, start=1):
+            fila['puesto'] = puestos.setdefault(fila['votos'], posicion) if fila['votos'] else None
+        grupo['lideres'] = sum(fila['puesto'] == 1 for fila in filas)
+        grupo['mostrar_colores'] = len({fila['opcion'].color.lower() for fila in filas}) > 1
+
     return render(request, 'core/resultados.html', {
-        'encuesta': encuesta, 'grupos': grupos, 'total_votos': sum(grupo['total_votos'] for grupo in grupos),
+        'encuesta': encuesta,
+        'grupos': grupos,
+        'total_votos': sum(grupo['total_votos'] for grupo in grupos),
+        'categorias_con_votos': sum(grupo['total_votos'] > 0 for grupo in grupos),
+        'total_opciones': sum(len(grupo['resultados']) for grupo in grupos),
     })
 
 

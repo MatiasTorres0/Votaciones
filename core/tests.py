@@ -12,6 +12,7 @@ from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 from PIL import Image
 
+from .gestion import url_editor
 from .models import Encuesta, Formulario, Media, Opcion, Pregunta
 from .security import LOGIN_LIMIT
 
@@ -50,7 +51,7 @@ class Flujos2026(TestCase):
         self.assertEqual(Formulario.objects.count(), 0)
         self.assertRedirects(
             self.client.post(self.votar(), {'pregunta': self.otra_pregunta.pk, 'opcion': self.otra_opcion.pk}),
-            reverse('inicio'),
+            f"{reverse('inicio')}#categoria-{self.pregunta.pk}",
         )
         voto = Formulario.objects.get()
         self.assertEqual((voto.pregunta, voto.opcion, voto.votante), (self.pregunta, self.opcion, self.votante))
@@ -58,7 +59,10 @@ class Flujos2026(TestCase):
         self.votante.save()
         self.client.post(self.votar(opcion=self.alternativa))
         self.assertEqual(Formulario.objects.count(), 1)
-        self.assertContains(self.client.get(reverse('inicio')), '1 de 2 completadas')
+        portada = self.client.get(reverse('inicio'))
+        self.assertContains(portada, '1 de 2 completadas')
+        self.assertContains(portada, f'id="categoria-{self.pregunta.pk}"')
+        self.assertContains(portada, 'Tu voto')
 
     def test_voto_rechaza_combinacion_invalida(self):
         self.client.force_login(self.votante)
@@ -74,7 +78,9 @@ class Flujos2026(TestCase):
     def test_voto_legacy_del_mismo_apodo_se_respeta(self):
         Formulario.objects.create(pregunta=self.pregunta, opcion=self.opcion, usuario='finalista')
         self.client.force_login(self.votante)
-        self.assertRedirects(self.client.post(self.votar(opcion=self.alternativa)), reverse('inicio'))
+        self.assertRedirects(
+            self.client.post(self.votar(opcion=self.alternativa)), f"{reverse('inicio')}#categoria-{self.pregunta.pk}",
+        )
         self.assertEqual(Formulario.objects.count(), 1)
 
     def test_voto_legacy_inconsistente_no_bloquea_una_opcion_valida(self):
@@ -90,7 +96,9 @@ class Flujos2026(TestCase):
         self.encuesta.estado = 'PROGRAMADA'
         self.encuesta.fecha_inicio = ahora + timedelta(hours=1)
         self.encuesta.save()
-        self.assertNotContains(self.client.get(reverse('inicio')), 'Mejor clip')
+        portada = self.client.get(reverse('inicio'))
+        self.assertNotContains(portada, 'Mejor clip')
+        self.assertContains(portada, 'Ver fecha de apertura')
         self.client.post(self.votar())
         self.assertFalse(Formulario.objects.exists())
         Encuesta.objects.filter(pk=self.encuesta.pk).update(fecha_inicio=ahora - timedelta(hours=1))
@@ -100,6 +108,9 @@ class Flujos2026(TestCase):
         )
         self.client.post(self.votar())
         self.assertFalse(Formulario.objects.exists())
+        portada = self.client.get(reverse('inicio'))
+        self.assertContains(portada, 'Sin votaciones abiertas')
+        self.assertNotContains(portada, 'Ver categorías')
 
     def test_cierre_manual_con_fecha_de_inicio_futura(self):
         self.encuesta.estado = 'TERMINADA'
@@ -130,7 +141,7 @@ class Flujos2026(TestCase):
         for nombre, args in [
             ('lista_encuestas', []), ('crear_encuesta', []), ('editar_encuesta', [self.encuesta.pk]),
             ('lista_preguntas', [self.encuesta.pk]), ('crear_pregunta', [self.encuesta.pk]),
-            ('editar_pregunta', [self.pregunta.pk]), ('lista_opciones', [self.pregunta.pk]),
+            ('editar_pregunta', [self.pregunta.pk]), ('importar_preguntas', [self.encuesta.pk]),
             ('crear_opcion', [self.pregunta.pk]), ('editar_opcion', [self.opcion.pk]),
             ('lista_medias', [self.pregunta.pk]), ('crear_media', [self.pregunta.pk]),
             ('resultados', [self.encuesta.pk]), ('comparar_resultados', []),
@@ -156,7 +167,7 @@ class Flujos2026(TestCase):
         self.assertContains(self.client.get(reverse('editar_encuesta', args=[encuesta.pk])), datos['fecha_inicio'])
         respuesta = self.client.post(reverse('crear_pregunta', args=[encuesta.pk]), {'pregunta': 'Nueva categoría'})
         pregunta = encuesta.preguntas.get()
-        self.assertRedirects(respuesta, reverse('lista_opciones', args=[pregunta.pk]))
+        self.assertRedirects(respuesta, url_editor(encuesta.pk, pregunta.pk))
 
     def test_eliminacion_csrf_y_metodo(self):
         self.client = Client(enforce_csrf_checks=True)

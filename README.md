@@ -38,6 +38,4 @@ Para comprobar las opciones del servidor, ejecuta `manage.py check --deploy` con
 
 ## Imagen de portada
 
-La portada se generó con la herramienta integrada ImageGen y se guarda en `core/static/core/img/awards-2026.webp`.
-
-> Use case: product-mockup. Asset: wide 3:2 photographic hero for a 2026 community awards voting site. A single sculptural abstract brushed chrome and translucent lilac trophy, twisting into an elegant four-point star, sits slightly right of center on a low dark pedestal. Deep ink-purple backdrop, ribbons of vivid ultraviolet and magenta light, subtle violet grain, low-key editorial studio lighting and sharp metallic highlights. Sophisticated contemporary music-awards visual, bold silhouette, ample dark room at left, no people, no text, no logos.
+La fotografía de portada es de Nataliya Vaitkevich. La versión recortada y optimizada se guarda en `core/static/core/img/trofeo-dorado-2026.webp`. [Fotografía original](https://www.pexels.com/photo/gold-and-silver-trophy-on-black-table-6532365/) · [Licencia de Pexels](https://www.pexels.com/license/)

@@ -1,0 +1,11 @@
+{% extends 'gestion/base.html' %}
+{% block title %}Multimedia de la opción · Awards 2026{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ regreso }}"><span aria-hidden="true">←</span> Volver al editor</a>
+<section class="manager option-media-page">
+    <header class="manager-heading">
+        <h1>Multimedia de la opción</h1>
+    </header>
+    <div class="card option-media-page-card">{% include 'gestion/_multimedia_opcion.html' %}</div>
+</section>
+{% endblock %}

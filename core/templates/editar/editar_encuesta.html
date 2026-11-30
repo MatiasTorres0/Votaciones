@@ -1,6 +1,7 @@
-{% extends 'base.html' %}
+{% extends 'gestion/base.html' %}
 {% block title %}Editar encuesta · Awards 2026{% endblock %}
 {% block content %}
-{% url 'lista_encuestas' as regreso %}
-{% include 'core/_formulario.html' with titulo="Editar encuesta" volver="Encuestas" guardar="Guardar cambios" contexto=encuesta %}
+{% url 'lista_preguntas' encuesta.pk as regreso %}
+{% include 'core/_formulario.html' with titulo="Configuración de la encuesta" volver="Editor de la encuesta" guardar="Guardar cambios" contexto=encuesta %}
+<div class="editor-secondary"><a class="text-link danger" href="{% url 'eliminar_encuesta' encuesta.pk %}">Eliminar encuesta</a></div>
 {% endblock %}

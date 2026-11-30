@@ -1,33 +1,103 @@
-{% extends 'base.html' %}
+{% extends 'gestion/base.html' %}
+{% load l10n %}
 {% block title %}Resultados · Awards 2026{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'lista_encuestas' %}"><span aria-hidden="true">←</span> Encuestas</a>
-<section class="workspace">
-    <header class="page-heading split">
-        <div><p class="kicker">{{ encuesta }}</p><h1>Resultados</h1><p>{{ total_votos }} voto{{ total_votos|pluralize:"s" }} · {{ grupos|length }} categoría{{ grupos|length|pluralize:"s" }}</p>{% include 'core/_estado.html' %}</div>
+<a class="back-link" href="{% url 'lista_preguntas' encuesta.pk %}"><span aria-hidden="true">←</span> Editor de la encuesta</a>
+<section class="manager results-report">
+    <header class="manager-heading results-heading">
+        <div>
+            <p class="kicker">{{ encuesta }}</p>
+            <h1>Resultados</h1>
+            {% include 'core/_estado.html' %}
+        </div>
         <div class="actions">
             <a class="button button-outline" href="{% url 'comparar_resultados' %}?encuesta={{ encuesta.pk }}">Comparar Excel</a>
             <a class="button button-primary" href="{% url 'descargar_resultados' encuesta.pk %}">Descargar Excel <span aria-hidden="true">↓</span></a>
         </div>
     </header>
-    <div class="card-grid">
-        {% for grupo in grupos %}
-            <article class="card results-card">
-                <h2>{{ grupo.pregunta }}</h2>
-                <p class="muted">{{ grupo.total_votos }} voto{{ grupo.total_votos|pluralize:"s" }}</p>
-                <ul class="results-list">
-                    {% for fila in grupo.resultados %}
-                        <li>
-                            <div><span class="result-name"><i class="result-color" data-option-color="{{ fila.opcion.color }}" aria-hidden="true"></i>{{ fila.opcion }}</span><strong>{{ fila.votos }} · {{ fila.porcentaje|floatformat:"-2" }}%</strong></div>
-                            {% load l10n %}<progress value="{{ fila.porcentaje|unlocalize }}" max="100" aria-label="{{ fila.opcion }}"></progress>
-                        </li>
-                    {% empty %}
-                        <li class="muted">La categoría no tiene opciones.</li>
+
+    <dl class="results-summary" aria-label="Resumen de la encuesta">
+        <div class="card results-total">
+            <dt>Votos válidos</dt>
+            <dd>{{ total_votos }}</dd>
+        </div>
+        <div class="card">
+            <dt>Categorías con votos</dt>
+            <dd>{{ categorias_con_votos }} <small>de {{ grupos|length }}</small></dd>
+        </div>
+        <div class="card">
+            <dt>Opciones</dt>
+            <dd>{{ total_opciones }}</dd>
+        </div>
+    </dl>
+
+    {% if grupos|length > 1 %}
+        <details class="card results-index">
+            <summary>Ir a una categoría</summary>
+            <nav aria-label="Categorías en los resultados">
+                <ul>
+                    {% for grupo in grupos %}
+                        <li><a class="text-link" href="#resultado-{{ grupo.pregunta.pk }}">{{ grupo.pregunta }}</a></li>
                     {% endfor %}
                 </ul>
+            </nav>
+        </details>
+    {% endif %}
+
+    <div class="results-categories">
+        {% for grupo in grupos %}
+            <article class="card result-category" id="resultado-{{ grupo.pregunta.pk }}" tabindex="-1"
+                     aria-labelledby="resultado-titulo-{{ grupo.pregunta.pk }}">
+                <header class="result-category-heading">
+                    <div>
+                        <h2 id="resultado-titulo-{{ grupo.pregunta.pk }}">{{ grupo.pregunta }}</h2>
+                        <p>{{ grupo.total_votos }} voto{{ grupo.total_votos|pluralize:"s" }}</p>
+                    </div>
+                    {% if grupo.lideres > 1 %}
+                        <span class="result-note result-note-leader">Empate en primer lugar</span>
+                    {% elif grupo.resultados and not grupo.total_votos %}
+                        <span class="result-note">Sin votos</span>
+                    {% endif %}
+                </header>
+                {% if grupo.resultados %}
+                    <ul class="ranked-results">
+                        {% for fila in grupo.resultados %}
+                            <li class="result-entry{% if fila.puesto == 1 %} result-entry-leader{% endif %}">
+                                {% if fila.puesto %}
+                                    <span class="result-rank"><span class="visually-hidden">Puesto </span>{{ fila.puesto }}</span>
+                                {% else %}
+                                    <span class="result-rank result-rank-empty" aria-hidden="true">–</span>
+                                {% endif %}
+                                <div class="result-entry-content">
+                                    <div class="result-entry-row">
+                                        <div class="result-name">
+                                            {% if grupo.mostrar_colores %}<i class="result-color" data-option-color="{{ fila.opcion.color }}" aria-hidden="true"></i>{% endif %}
+                                            <strong class="result-label">{{ fila.opcion }}</strong>
+                                        </div>
+                                        <div class="result-figures">
+                                            <strong>{{ fila.porcentaje|floatformat:"-2" }}%</strong>
+                                            <span>{{ fila.votos }} voto{{ fila.votos|pluralize:"s" }}</span>
+                                        </div>
+                                    </div>
+                                    {% if fila.puesto == 1 and grupo.lideres == 1 %}<p class="result-leader-label">Opción más votada</p>{% endif %}
+                                    <progress value="{{ fila.porcentaje|unlocalize }}" max="100" aria-hidden="true"></progress>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="result-category-empty">
+                        <p>Esta categoría todavía no tiene opciones.</p>
+                        <a class="text-link" href="{% url 'lista_preguntas' encuesta.pk %}?categoria={{ grupo.pregunta.pk }}#editor-categoria">Editar categoría</a>
+                    </div>
+                {% endif %}
             </article>
         {% empty %}
-            <div class="empty card"><span class="category-icon" aria-hidden="true">✦</span><div><h2>Todavía no hay resultados</h2><p>Agrega categorías desde el panel de la encuesta.</p></div></div>
+            <div class="card results-empty">
+                <h2>Todavía no hay resultados</h2>
+                <p>Agrega categorías y opciones a esta encuesta para empezar la votación.</p>
+                <a class="button button-primary" href="{% url 'lista_preguntas' encuesta.pk %}">Abrir editor</a>
+            </div>
         {% endfor %}
     </div>
 </section>

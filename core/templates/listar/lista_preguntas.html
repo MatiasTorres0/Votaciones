@@ -1,33 +1,124 @@
-{% extends 'base.html' %}
-{% block title %}Categorías · Awards 2026{% endblock %}
+{% extends 'gestion/base.html' %}
+{% load static %}
+{% block title %}{{ encuesta }} · Gestión · Awards 2026{% endblock %}
+{% block extra_head %}
+    {{ block.super }}
+    <script src="{% static 'core/js/editor-encuesta.js' %}" defer></script>
+    <script src="{% static 'core/js/multimedia-opcion.js' %}" defer></script>
+{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'lista_encuestas' %}"><span aria-hidden="true">←</span> Encuestas</a>
-<section class="workspace">
-    <header class="page-heading split">
+<section class="manager survey-manager">
+    <header class="manager-heading survey-editor-heading">
         <div>
-            <p class="kicker">{{ encuesta }}</p>
-            <h1>Categorías</h1>
+            <p class="kicker">Editor de encuesta</p>
+            <h1>{{ encuesta }}</h1>
             {% include 'core/_estado.html' %}
         </div>
         <div class="actions">
-            <a class="button button-outline" href="{% url 'editar_encuesta' encuesta.pk %}">Editar encuesta</a>
-            <a class="button button-primary" href="{% url 'crear_pregunta' encuesta.pk %}"><span aria-hidden="true">＋</span> Nueva categoría</a>
+            <a class="button button-outline" href="{% url 'editar_encuesta' encuesta.pk %}">Configuración</a>
+            <a class="button button-outline" href="{% url 'resultados' encuesta.pk %}">Resultados</a>
+            <a class="button button-primary" href="{% url 'importar_preguntas' encuesta.pk %}">Importar TXT <span aria-hidden="true">↑</span></a>
         </div>
     </header>
-    <div class="management-list">
-        {% for pregunta in preguntas %}
-            <article class="card management-row">
-                <div><h2>{{ pregunta }}</h2><p>{{ pregunta.total_opciones }} opciones · {{ pregunta.total_medias }} recursos multimedia</p></div>
-                <div class="actions">
-                    <a class="button button-small button-outline" href="{% url 'lista_opciones' pregunta.pk %}">Opciones</a>
-                    <a class="button button-small button-outline" href="{% url 'lista_medias' pregunta.pk %}">Multimedia</a>
-                    <a class="text-link" href="{% url 'editar_pregunta' pregunta.pk %}">Editar</a>
-                    <a class="text-link danger" href="{% url 'eliminar_pregunta' pregunta.pk %}">Eliminar</a>
+    <div class="survey-editor">
+        <aside class="card question-rail" aria-labelledby="titulo-categorias">
+            <div class="question-rail-heading">
+                <h2 id="titulo-categorias">Categorías <span>{{ pagina.paginator.count }}</span></h2>
+                <a class="button button-small button-outline" href="{% querystring categoria=None nueva='1' %}#editor-categoria">Nueva <span class="visually-hidden">categoría</span></a>
+            </div>
+            <form method="get" class="question-search" role="search" aria-label="Buscar categorías">
+                <div class="field">
+                    <label class="visually-hidden" for="buscar-categoria">Buscar categorías</label>
+                    <input type="search" id="buscar-categoria" name="q" maxlength="200" value="{{ busqueda }}" placeholder="Buscar categorías">
                 </div>
-            </article>
-        {% empty %}
-            <div class="empty card"><span class="category-icon" aria-hidden="true">✦</span><div><h2>Todavía no hay categorías</h2><p>Agrega una categoría y configura sus opciones de voto.</p></div></div>
-        {% endfor %}
+                <button type="submit" class="button button-small button-outline">Buscar</button>
+            </form>
+            <nav aria-label="Categorías de la encuesta">
+                <ul class="question-index">
+                    {% for item in pagina %}
+                        <li>
+                            <a href="{% querystring categoria=item.pk nueva=None %}#editor-categoria"{% if item.pk == pregunta.pk %} aria-current="page"{% endif %}>
+                                <span>{{ item }}</span>
+                                <small>{% if item.total_opciones == 1 %}1 opción{% else %}{{ item.total_opciones }} opciones{% endif %}</small>
+                            </a>
+                        </li>
+                    {% empty %}
+                        <li class="muted">{% if busqueda %}No hay coincidencias. <a href="{% querystring q=None pagina=None %}">Limpiar búsqueda</a>{% else %}Todavía no hay categorías.{% endif %}</li>
+                    {% endfor %}
+                </ul>
+            </nav>
+            {% if pagina.has_other_pages %}
+                <nav class="rail-pagination" aria-label="Páginas de categorías">
+                    {% if pagina.has_previous %}<a class="text-link" href="{% querystring pagina=pagina.previous_page_number categoria=None nueva=None %}">Anterior</a>{% endif %}
+                    <span>{{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+                    {% if pagina.has_next %}<a class="text-link" href="{% querystring pagina=pagina.next_page_number categoria=None nueva=None %}">Siguiente</a>{% endif %}
+                </nav>
+            {% endif %}
+        </aside>
+
+        <section class="card question-workspace" id="editor-categoria" aria-labelledby="titulo-editor" tabindex="-1">
+            {% if form %}
+                <div class="question-workspace-heading">
+                    <h2 id="titulo-editor">{% if pregunta.pk %}Editar categoría{% else %}Nueva categoría{% endif %}</h2>
+                    {% if pregunta.pk %}
+                        <a class="button button-outline button-small" href="{% url 'lista_medias' pregunta.pk %}">Biblioteca de la categoría</a>
+                    {% endif %}
+                </div>
+                <form method="post" data-survey-editor
+                    action="{% if pregunta.pk %}{% querystring categoria=pregunta.pk nueva=None %}{% else %}{% querystring categoria=None nueva='1' %}{% endif %}#editor-categoria">
+                    {% csrf_token %}
+                    {{ form.revision }}
+                    {{ form.non_field_errors }}
+                    <div class="field question-editor-field">
+                        {{ form.pregunta.label_tag }}
+                        {{ form.pregunta }}
+                        {{ form.pregunta.errors }}
+                        {{ form.revision.errors }}
+                    </div>
+                    {{ formset.management_form }}
+                    {{ formset.non_form_errors }}
+                    <div class="option-workspace-heading">
+                        <h3>Opciones de voto</h3>
+                        <button type="button" class="button button-small button-outline" data-add-option hidden><span aria-hidden="true">＋</span> Añadir opción</button>
+                    </div>
+                    <div class="option-card-grid" data-option-cards>
+                        {% for opcion_form in formset %}
+                            {% include 'gestion/_opcion_editor.html' %}
+                        {% endfor %}
+                    </div>
+                    <template data-option-template>
+                        {% include 'gestion/_opcion_editor.html' with opcion_form=formset.empty_form %}
+                    </template>
+                    <div class="editor-save-bar">
+                        {% if pregunta.pk %}
+                            <a class="text-link danger" href="{% url 'eliminar_pregunta' pregunta.pk %}">Eliminar categoría</a>
+                        {% endif %}
+                        <button class="button button-primary" type="submit">Guardar categoría <span aria-hidden="true">→</span></button>
+                    </div>
+                </form>
+            {% else %}
+                <div class="manager-empty-editor">
+                    <h2 id="titulo-editor">Prepara las preguntas de la votación</h2>
+                    <p>Crea una categoría con sus opciones o importa varias desde un TXT.</p>
+                    <div class="actions">
+                        <a class="button button-primary" href="{% querystring nueva='1' categoria=None q=None %}#editor-categoria">Nueva categoría</a>
+                        <a class="button button-outline" href="{% url 'importar_preguntas' encuesta.pk %}">Importar TXT</a>
+                    </div>
+                </div>
+            {% endif %}
+        </section>
     </div>
 </section>
+<dialog class="option-media-dialog" data-option-media-dialog aria-labelledby="titulo-dialogo-multimedia">
+    <header class="option-media-dialog-heading">
+        <h2 id="titulo-dialogo-multimedia">Multimedia de la opción</h2>
+        <form method="dialog">
+            <button class="button button-small button-outline" type="submit" aria-label="Cerrar multimedia" data-media-close>×</button>
+        </form>
+    </header>
+    <p class="muted" data-media-status role="status" hidden></p>
+    <a class="text-link" data-media-fallback hidden>Abrir en una página</a>
+    <div data-media-content></div>
+</dialog>
 {% endblock %}

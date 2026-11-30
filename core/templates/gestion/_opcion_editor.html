@@ -1,0 +1,33 @@
+<article class="option-editor{% if not opcion_form.instance.pk %} option-editor-new{% endif %}">
+    {{ opcion_form.id }}
+    {{ opcion_form.pregunta }}
+    {{ opcion_form.non_field_errors }}
+    {{ opcion_form.id.errors }}
+    {{ opcion_form.pregunta.errors }}
+    <div class="field option-text-field">
+        {% if opcion_form.instance.pk %}
+            <label for="{{ opcion_form.opcion.id_for_label }}">Opción {{ forloop.counter }}</label>
+        {% else %}<label for="{{ opcion_form.opcion.id_for_label }}">Nueva opción</label>{% endif %}
+        {{ opcion_form.opcion }}
+        {{ opcion_form.opcion.errors }}
+    </div>
+    <div class="option-editor-tools">
+        <div class="option-color">
+            {{ opcion_form.color.label_tag }}
+            {{ opcion_form.color }}
+            {{ opcion_form.color.errors }}
+        </div>
+        {% if opcion_form.instance.pk %}
+            <div class="option-editor-links">
+                <a class="text-link danger" href="{% url 'eliminar_opcion' opcion_form.instance.pk %}">Eliminar<span class="visually-hidden"> {{ opcion_form.instance }}</span></a>
+            </div>
+        {% endif %}
+    </div>
+    {% if opcion_form.instance.pk %}
+        <a class="option-media-button" href="{% url 'multimedia_opcion' opcion_form.instance.pk %}" data-option-media>
+            <span aria-hidden="true">＋</span>
+            <span>Agregar multimedia<span class="visually-hidden"> a {{ opcion_form.instance }}</span></span>
+            <span class="option-media-count"><span data-media-count>{{ opcion_form.instance.total_multimedia|default:0 }}</span><span class="visually-hidden"> recursos asociados</span></span>
+        </a>
+    {% endif %}
+</article>

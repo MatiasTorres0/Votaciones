@@ -1,12 +1,11 @@
-{% extends 'base.html' %}
+{% extends 'gestion/base.html' %}
 {% block title %}Multimedia · Awards 2026{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'lista_preguntas' pregunta.encuesta_id %}"><span aria-hidden="true">←</span> Categorías</a>
+<a class="back-link" href="{% url 'lista_preguntas' pregunta.encuesta_id %}?categoria={{ pregunta.pk }}#editor-categoria"><span aria-hidden="true">←</span> Volver a la categoría</a>
 <section class="workspace">
     <header class="page-heading split">
         <div><p class="kicker">{{ pregunta }}</p><h1>Multimedia</h1><p>Agrega recursos y asócialos a las opciones de esta categoría.</p></div>
         <div class="actions">
-            <a class="button button-outline" href="{% url 'lista_opciones' pregunta.pk %}">Opciones</a>
             <a class="button button-primary" href="{% url 'crear_media' pregunta.pk %}"><span aria-hidden="true">＋</span> Agregar multimedia</a>
         </div>
     </header>

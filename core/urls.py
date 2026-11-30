@@ -2,7 +2,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import views
+from . import gestion, views
 from .security import PortalAuthenticationForm
 
 router = DefaultRouter()
@@ -23,13 +23,15 @@ urlpatterns = [
     path('crear_encuesta/', views.crear_encuesta, name='crear_encuesta'),
     path('editar_encuesta/<int:encuesta_id>/', views.editar_encuesta, name='editar_encuesta'),
     path('eliminar_encuesta/<int:encuesta_id>/', views.eliminar_encuesta, name='eliminar_encuesta'),
-    path('lista_preguntas/<int:encuesta_id>/', views.lista_preguntas, name='lista_preguntas'),
+    path('lista_preguntas/<int:encuesta_id>/', gestion.lista_preguntas, name='lista_preguntas'),
+    path('encuestas/<int:encuesta_id>/importar/', gestion.importar_preguntas, name='importar_preguntas'),
     path('crear_pregunta/<int:encuesta_id>/', views.crear_pregunta, name='crear_pregunta'),
     path('editar_pregunta/<int:pregunta_id>/', views.editar_pregunta, name='editar_pregunta'),
     path('eliminar_pregunta/<int:pregunta_id>/', views.eliminar_pregunta, name='eliminar_pregunta'),
     path('lista_opciones/<int:pregunta_id>/', views.lista_opciones, name='lista_opciones'),
     path('crear_opcion/<int:pregunta_id>/', views.crear_opcion, name='crear_opcion'),
     path('editar_opcion/<int:opcion_id>/', views.editar_opcion, name='editar_opcion'),
+    path('opciones/<int:opcion_id>/multimedia/', views.multimedia_opcion, name='multimedia_opcion'),
     path('eliminar_opcion/<int:opcion_id>/', views.eliminar_opcion, name='eliminar_opcion'),
     path('lista_medias/<int:pregunta_id>/', views.lista_medias, name='lista_medias'),
     path('crear_media/<int:pregunta_id>/', views.crear_media, name='crear_media'),

@@ -1,0 +1,53 @@
+<section class="option-media-panel" data-media-panel data-media-total="{{ recursos|length }}">
+    <p class="option-media-context">{{ opcion }}</p>
+    {% if mensaje %}<p class="notice success" role="status">{{ mensaje }}</p>{% endif %}
+    <form class="site-form option-media-upload" method="post" enctype="multipart/form-data"
+          action="{% url 'multimedia_opcion' opcion.pk %}" data-media-form>
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="crear">
+        {% include 'core/_campos.html' %}
+        <button class="button button-primary" type="submit">Agregar y asociar <span aria-hidden="true">→</span></button>
+    </form>
+
+    {% if hay_recursos or vincular.errors %}
+        <details class="option-media-library"{% if vincular.errors %} open{% endif %}>
+            <summary>Usar un recurso de la biblioteca</summary>
+            <form class="site-form" method="post" action="{% url 'multimedia_opcion' opcion.pk %}" data-media-form>
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="vincular">
+                {% include 'core/_campos.html' with form=vincular %}
+                <button class="button button-outline" type="submit">Asociar recurso</button>
+            </form>
+        </details>
+    {% endif %}
+
+    {% if recursos %}
+        <section class="option-media-resources" aria-label="Multimedia asociada">
+            <h3>Multimedia asociada</h3>
+            <ul>
+                {% for recurso in recursos %}
+                    <li>
+                        {% if recurso.is_image %}
+                            <img src="{{ recurso.content_url }}" width="42" height="42" alt="" loading="lazy">
+                        {% endif %}
+                        <div class="option-media-resource-name">
+                            <strong>{{ recurso }}</strong>
+                            <small>{{ recurso.get_tipo_media_display }}</small>
+                        </div>
+                        {% if recurso.youtube_watch_url %}
+                            <a class="text-link" href="{{ recurso.youtube_watch_url }}" target="_blank" rel="noopener noreferrer">Ver<span class="visually-hidden"> {{ recurso }}</span></a>
+                        {% elif recurso.content_type %}
+                            <a class="text-link" href="{{ recurso.content_url }}" target="_blank" rel="noopener">Ver<span class="visually-hidden"> {{ recurso }}</span></a>
+                        {% endif %}
+                        <form method="post" action="{% url 'multimedia_opcion' opcion.pk %}" data-media-form>
+                            {% csrf_token %}
+                            <input type="hidden" name="accion" value="quitar">
+                            <input type="hidden" name="recurso" value="{{ recurso.pk }}">
+                            <button class="button button-small button-outline" type="submit">Quitar<span class="visually-hidden"> {{ recurso }} de esta opción</span></button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+</section>
