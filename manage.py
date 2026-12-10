@@ -35,7 +35,10 @@ def main():
         venv = script.parent / '.venv'
         python = venv / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
         if Path(sys.prefix).resolve() != venv.resolve() and python.is_file():
-            return subprocess.call([str(python), str(script), *sys.argv[1:]])
+            try:
+                return subprocess.call([str(python), str(script), *sys.argv[1:]])
+            except KeyboardInterrupt:
+                return 130
         raise SystemExit(
             'Django no está instalado. Instala las dependencias de requirements.txt en .venv.'
         ) from None
