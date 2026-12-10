@@ -6,13 +6,51 @@
     <section class="login-panel">
         <p class="kicker"><span aria-hidden="true">✦</span> Awards 2026</p>
         <h1>Ingresa a tu cuenta</h1>
-        <p class="muted">Usa la cuenta que te entregó la organización.</p>
-        <form method="post" class="site-form">
-            {% csrf_token %}
-            {% include 'core/_campos.html' %}
-            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-            <button class="button button-primary" type="submit">Ingresar <span aria-hidden="true">→</span></button>
-        </form>
+        {% if tipo == 'streamer' %}
+            <p class="muted">Acceso para streamers con el usuario y la contraseña que entregó la organización.</p>
+        {% else %}
+            <p class="muted">Entra como espectador con tu usuario de Twitch. No necesitas contraseña.</p>
+        {% endif %}
+        <div class="access-menu" data-dropdown>
+            <button class="access-trigger" type="button" id="access-trigger" data-dropdown-trigger
+                    aria-expanded="false" aria-controls="access-options" aria-haspopup="menu">
+                <span class="access-label">Acceso</span>
+                <span class="access-value">{{ tipo_label }}</span>
+                <span class="access-caret" aria-hidden="true"></span>
+            </button>
+            <div class="access-list" id="access-options" data-dropdown-panel role="menu" aria-labelledby="access-trigger">
+                <a class="access-option" role="menuitem"
+                   href="?tipo=streamer{% if next %}&amp;next={{ next|urlencode }}{% endif %}#acceso-formulario"
+                   {% if tipo == 'streamer' %}aria-current="true"{% endif %}>
+                    <strong>Login Streamer</strong>
+                    <small>Usuario y contraseña de la organización.</small>
+                </a>
+                <a class="access-option" role="menuitem"
+                   href="?tipo=espectador{% if next %}&amp;next={{ next|urlencode }}{% endif %}#acceso-formulario"
+                   {% if tipo == 'espectador' %}aria-current="true"{% endif %}>
+                    <strong>Login Espectadores</strong>
+                    <small>Con tu usuario de Twitch, sin contraseña.</small>
+                </a>
+            </div>
+        </div>
+        {% if tipo == 'streamer' %}
+            <form method="post" class="site-form" id="acceso-formulario" action="{% url 'login' %}?tipo=streamer">
+                {% csrf_token %}
+                <input type="hidden" name="tipo" value="streamer">
+                {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                {% include 'core/_campos.html' with form=form_streamer %}
+                <button class="button button-primary" type="submit">Ingresar como streamer <span aria-hidden="true">→</span></button>
+            </form>
+        {% else %}
+            <form method="post" class="site-form" id="acceso-formulario" action="{% url 'login' %}?tipo=espectador">
+                {% csrf_token %}
+                <input type="hidden" name="tipo" value="espectador">
+                {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                {% include 'core/_campos.html' with form=form_espectador %}
+                <p class="login-note">Usaremos este nombre para identificar tus votos y tu calendario.</p>
+                <button class="button button-primary" type="submit">Entrar con Twitch <span aria-hidden="true">→</span></button>
+            </form>
+        {% endif %}
     </section>
 </div>
 {% endblock %}

@@ -1,9 +1,8 @@
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import LogoutView
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from . import gestion, views
-from .security import PortalAuthenticationForm
 
 router = DefaultRouter()
 router.register('pregunta', views.PreguntaViewSet)
@@ -13,8 +12,9 @@ urlpatterns = [
     path('', views.inicio, name='portada'),
     path('inicio', views.inicio, name='inicio'),
     path('home', views.home, name='home'),
+    path('regalo/', views.regalo, name='regalo'),
     path('mantenimiento/', views.mantenimiento, name='mantenimiento'),
-    path('accounts/login/', LoginView.as_view(authentication_form=PortalAuthenticationForm), name='login'),
+    path('accounts/login/', views.acceso, name='login'),
     path('accounts/logout/', LogoutView.as_view(), name='accounts_logout'),
     path('logout/', LogoutView.as_view(), name='logout'),
     path('votaciones/<int:pregunta_id>/<int:opcion_id>/', views.votaciones, name='votaciones'),

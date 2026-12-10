@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'core',
+    'competencia_arcade',
     'rest_framework',
 ]
 MIDDLEWARE = [
@@ -45,7 +46,7 @@ SECURE_CSP = {
     'style-src': [CSP.SELF],
     'style-src-attr': [CSP.NONE],
     'img-src': [CSP.SELF, 'data:'],
-    'frame-src': ['https://www.youtube-nocookie.com'],
+    'frame-src': [CSP.SELF, 'https://www.youtube-nocookie.com'],
     'frame-ancestors': [CSP.NONE],
     'object-src': [CSP.NONE],
     'base-uri': [CSP.NONE],
@@ -80,6 +81,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.comunidad',
             ],
         },
     },
@@ -113,6 +115,14 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Evento del calendario de Adviento que se desbloquea con un voto válido.
+ADVIENTO_SLUG = 'adviento-2026'
+
+# Canales públicos del pie de página. Dejar la lista vacía oculta la sección.
+# Ejemplo: [{'nombre': 'Twitch', 'url': 'https://www.twitch.tv/mi-canal'}]
+AWARDS_REDES = []
+AWARDS_CONTACTO = ''
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.SessionAuthentication'],

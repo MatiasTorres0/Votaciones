@@ -7,7 +7,7 @@
     <h1>Confirma tu voto</h1>
     <p class="muted">{{ pregunta }}</p>
     <div class="selection"><span class="category-icon" aria-hidden="true">✓</span><strong>{{ opcion }}</strong></div>
-    <p>El voto quedará registrado a nombre de <strong>{{ request.user.get_username }}</strong>.</p>
+    <p>El voto quedará registrado a nombre de <strong>{{ request.user.get_full_name|default:request.user.get_username }}</strong>.</p>
     <form class="actions" method="post">
         {% csrf_token %}
         <button class="button button-primary" type="submit">Confirmar voto <span aria-hidden="true">→</span></button>

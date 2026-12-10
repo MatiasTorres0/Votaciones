@@ -289,13 +289,137 @@ class Flujos2026(TestCase):
         self.assertContains(respuesta, 'La fila 2 contiene un valor inválido.')
 
     def test_login_limitado_y_cabeceras(self):
-        url = reverse('login')
+        url = f"{reverse('login')}?tipo=streamer"
         for _ in range(LOGIN_LIMIT):
-            self.client.post(url, {'username': self.votante.username, 'password': 'incorrecta'})
+            self.client.post(url, {'tipo': 'streamer', 'username': self.votante.username, 'password': 'incorrecta'})
         self.assertContains(self.client.post(url, {
-            'username': self.votante.username, 'password': 'cuenta-de-prueba-2026',
+            'tipo': 'streamer', 'username': self.votante.username, 'password': 'cuenta-de-prueba-2026',
         }), 'Demasiados intentos de acceso.')
         respuesta = self.client.get(reverse('portada'))
         self.assertIn("script-src 'self'", respuesta.headers['Content-Security-Policy'])
         self.assertEqual(respuesta.headers['X-Content-Type-Options'], 'nosniff')
         self.assertEqual(respuesta.headers['X-Frame-Options'], 'DENY')
+
+
+class BarraDeAccesoTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = User.objects.create_user(username='organizacion', is_staff=True)
+        cls.votante = User.objects.create_user(username='Finalista', password='cuenta-de-prueba-2026')
+
+    def test_visitante_llega_al_calendario_tras_ingresar(self):
+        respuesta = self.client.get(reverse('portada'))
+        self.assertContains(respuesta, 'class="layout nav-bar"')
+        self.assertContains(respuesta, f'{reverse("login")}?next={reverse("regalo")}')
+        self.assertContains(respuesta, '>Votaciones<')
+        self.assertContains(respuesta, '>Ingresar<')
+        self.assertNotContains(respuesta, '>Resultados<')
+        self.assertNotContains(respuesta, 'gift-button')
+
+    def test_menu_movil_tiene_controles_accesibles(self):
+        respuesta = self.client.get(reverse('portada'))
+        self.assertContains(respuesta, 'aria-controls="nav-movil"')
+        self.assertContains(respuesta, 'aria-expanded="false"')
+        self.assertContains(respuesta, 'id="nav-movil"')
+        self.assertContains(respuesta, "nav-2026.js")
+
+    def test_cuenta_autenticada_abre_el_calendario_directo(self):
+        self.client.force_login(self.votante)
+        respuesta = self.client.get(reverse('portada'))
+        self.assertContains(respuesta, f'href="{reverse("regalo")}"')
+        self.assertContains(respuesta, '>Salir<')
+        self.assertNotContains(respuesta, f'?next={reverse("regalo")}')
+
+    def test_gestion_solo_aparece_para_staff(self):
+        self.client.force_login(self.staff)
+        self.assertContains(self.client.get(reverse('portada')), reverse('lista_encuestas'))
+        self.client.force_login(self.votante)
+        self.assertNotContains(self.client.get(reverse('portada')), reverse('lista_encuestas'))
+
+    def test_desplegable_de_acceso_solo_ofrece_streamer_y_espectador(self):
+        respuesta = self.client.get(reverse('login'))
+        self.assertContains(respuesta, 'data-dropdown-trigger')
+        self.assertContains(respuesta, 'aria-controls="access-options"')
+        self.assertContains(respuesta, 'id="access-options"')
+        self.assertContains(respuesta, '>Login Streamer<')
+        self.assertContains(respuesta, '>Login Espectadores<')
+        self.assertNotContains(respuesta, '>Login Admin<')
+        self.assertNotContains(respuesta, 'Acceso administrador')
+        self.assertNotContains(respuesta, f'href="{reverse("admin:index")}"')
+        self.assertContains(respuesta, 'dropdown-2026.js')
+
+    def test_cada_tipo_muestra_solo_sus_campos(self):
+        espectador = self.client.get(f"{reverse('login')}?tipo=espectador")
+        self.assertContains(espectador, 'name="twitch"')
+        self.assertNotContains(espectador, 'name="password"')
+        self.assertNotContains(espectador, 'name="username"')
+
+        streamer = self.client.get(f"{reverse('login')}?tipo=streamer")
+        self.assertContains(streamer, 'name="username"')
+        self.assertContains(streamer, 'name="password"')
+        self.assertNotContains(streamer, 'name="twitch"')
+
+    def test_espectador_entra_solo_con_su_usuario_de_twitch(self):
+        respuesta = self.client.post(f"{reverse('login')}?tipo=espectador", {
+            'tipo': 'espectador', 'twitch': 'Viewer_2026', 'next': reverse('regalo'),
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(respuesta.url, reverse('regalo'))
+        usuario = User.objects.get(username='twitch_viewer_2026')
+        self.assertFalse(usuario.has_usable_password())
+        self.assertFalse(usuario.is_staff)
+        self.assertEqual(usuario.first_name, 'Viewer_2026')
+        self.assertEqual(int(self.client.session['_auth_user_id']), usuario.pk)
+
+        respuesta = self.client.post(f"{reverse('login')}?tipo=espectador", {
+            'tipo': 'espectador', 'twitch': 'viewer_2026',
+        })
+        self.assertEqual(User.objects.filter(username='twitch_viewer_2026').count(), 1)
+        self.assertEqual(respuesta.status_code, 302)
+
+    def test_espectador_no_toma_cuentas_con_contrasena(self):
+        User.objects.create_user(username='twitch_reservado', password='clave-de-prueba-2026')
+        respuesta = self.client.post(f"{reverse('login')}?tipo=espectador", {
+            'tipo': 'espectador', 'twitch': 'reservado',
+        })
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'reservado por una cuenta con contraseña')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_espectador_rechaza_nombres_invalidos(self):
+        respuesta = self.client.post(f"{reverse('login')}?tipo=espectador", {
+            'tipo': 'espectador', 'twitch': 'nombre con espacios',
+        })
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Escribe un usuario de Twitch válido')
+        self.assertFalse(User.objects.filter(username__startswith='twitch_').exists())
+
+    def test_streamer_entra_con_usuario_y_contrasena(self):
+        respuesta = self.client.post(f"{reverse('login')}?tipo=streamer", {
+            'tipo': 'streamer', 'username': 'Finalista', 'password': 'cuenta-de-prueba-2026',
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(respuesta.url, reverse('inicio'))
+        self.assertEqual(int(self.client.session['_auth_user_id']), self.votante.pk)
+
+        self.client.logout()
+        respuesta = self.client.post(f"{reverse('login')}?tipo=streamer", {
+            'tipo': 'streamer', 'username': 'Finalista', 'password': 'incorrecta',
+        })
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_admin_sigue_disponible_solo_por_su_ruta(self):
+        respuesta = self.client.get(reverse('admin:index'))
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertIn('/admin/login/', respuesta.url)
+
+    def test_footer_incluye_navegacion_y_derechos(self):
+        respuesta = self.client.get(reverse('portada'))
+        self.assertContains(respuesta, 'class="layout footer-grid"')
+        self.assertContains(respuesta, 'id="footer-explorar"')
+        self.assertContains(respuesta, 'id="footer-cuenta"')
+        self.assertContains(respuesta, 'id="footer-comunidad"')
+        self.assertContains(respuesta, 'Todos los derechos reservados.')
+        self.assertContains(respuesta, 'href="#contenido"')
+        self.assertContains(respuesta, 'Canales oficiales próximamente.')

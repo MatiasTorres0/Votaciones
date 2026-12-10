@@ -1,0 +1,54 @@
+{% extends "competencia_arcade/base.html" %}{% load static %}
+{% block title %}Premiación · {{ evento.nombre }}{% endblock %}
+{% block marker %}Premiación{% endblock %}
+{% block head %}{% if visible and general %}<script defer src="{% static 'competencia_arcade/premiacion.js' %}"></script>{% endif %}{% endblock %}
+{% block mainattrs %} class="awards-view"{% endblock %}
+{% block main %}
+<div class="page-heading">
+  <div><p class="label">{% if visible %}Resultados oficiales{% else %}Premiación{% endif %}</p><h1>{{ evento.nombre }}</h1></div>
+  <a class="text-link" href="{% url 'competencia_arcade:acceso' evento.slug %}">Mi competencia <span aria-hidden="true">→</span></a>
+</div>
+{% if not visible %}
+<section class="notice"><h2>Resultados todavía no publicados</h2><p>El Top 3 se mostrará cuando la organización cierre y publique los resultados.</p></section>
+{% else %}
+<section class="overall" aria-labelledby="podio-general">
+  <div class="section-heading"><h2 id="podio-general">Top 3 general</h2><div class="podium-actions"><span class="label">Puntaje acumulado</span>{% if general %}<button class="secondary celebration-replay" type="button" data-replay hidden>Repetir celebración</button>{% endif %}</div></div>
+  {% if general %}
+  <div class="podium-stage" data-podium-stage>
+  <ol class="awards-podium" role="list" aria-label="Tres primeros lugares">
+    {% for puesto in general %}
+    <li class="podium-position position-{{ forloop.counter }}">
+      <div class="position-title">
+        <svg class="podium-trophy" aria-hidden="true" focusable="false" viewBox="0 0 48 48">
+          <path class="trophy-fill" d="M15 8h18v9c0 7-3.8 12.2-9 12.2S15 24 15 17z"/>
+          <path d="M15 11H8v6c0 4.6 3.5 7.5 8.2 7.5m16.8-13.5H40v6c0 4.6-3.5 7.5-8.2 7.5M24 29v7.5M18 37h12m-14 4h16"/>
+          <path d="M24 13v7m-3.5-3.5h7" class="trophy-mark"/>
+        </svg>
+        <p class="position-label">{% if forloop.counter == 1 %}Primer lugar{% elif forloop.counter == 2 %}Segundo lugar{% else %}Tercer lugar{% endif %}</p>
+        <p class="position-name">{{ puesto.alias }}</p>
+        <strong class="position-score">{{ puesto.puntos }} pts</strong>
+      </div>
+      <div class="position-block" aria-hidden="true"><span>{{ forloop.counter }}</span></div>
+    </li>
+    {% endfor %}
+  </ol>
+  <div class="confetti-layer" data-confetti aria-hidden="true"></div>
+  </div>
+  {% else %}<p class="notice">Aún no hay puntajes aprobados.</p>{% endif %}
+</section>
+<section class="category-section" aria-labelledby="podio-juegos">
+  <div class="section-heading"><h2 id="podio-juegos">Top 3 por juego</h2><span class="label">Puntajes confirmados</span></div>
+  <div class="categorias">
+  {% for juego, puestos in categorias %}
+    <div class="category"><h3>{{ juego }}</h3>
+      <ol class="standings">
+        {% for puesto in puestos %}
+        <li><span class="place" aria-hidden="true">{{ forloop.counter }}</span><span class="player">{{ puesto.alias }}</span><strong>{{ puesto.puntos }} pts</strong></li>
+        {% endfor %}
+      </ol>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

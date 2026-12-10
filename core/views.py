@@ -1,7 +1,9 @@
 import io
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import login as auth_login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import SuspiciousFileOperation, ValidationError
 from django.db import IntegrityError, transaction
@@ -10,21 +12,25 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 from openpyxl import Workbook
 from openpyxl.utils.exceptions import IllegalCharacterError
 from rest_framework import viewsets
 
+from competencia_arcade.services import preparar_competencia
+
 from .forms import EncuestaForm, MediaForm, OpcionForm, PreguntaForm, VincularMediaForm
 from .gestion import url_editor
 from .models import Encuesta, Formulario, Media, Opcion, Pregunta
 from .reportes import comparar, leer_resultados, resultados_encuesta
-from .security import staff_required
+from .security import EspectadorLoginForm, PortalAuthenticationForm, staff_required, usuario_espectador
 from .serializers import OpcionSerializer, PreguntaSerializer
 from .utils import media_byte_range, media_chunks
 
 FORM_METHODS = ['GET', 'POST']
+ACCESOS = {'streamer': 'Login Streamer', 'espectador': 'Login Espectadores'}
 
 
 def votos_de(user):
@@ -68,6 +74,59 @@ def inicio(request):
     })
 
 
+def _destino_seguro(request, destino):
+    if destino and url_has_allowed_host_and_scheme(
+        destino, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
+    ):
+        return destino
+    return reverse('inicio')
+
+
+@never_cache
+@require_http_methods(FORM_METHODS)
+def acceso(request):
+    if request.user.is_authenticated:
+        return redirect('inicio')
+
+    tipo = request.POST.get('tipo') or request.GET.get('tipo')
+    if tipo not in ACCESOS:
+        tipo = 'espectador'
+    destino = request.POST.get('next') or request.GET.get('next') or ''
+    contexto = {
+        'tipo': tipo,
+        'tipo_label': ACCESOS[tipo],
+        'next': destino,
+        'form_streamer': None,
+        'form_espectador': None,
+    }
+
+    if request.method == 'POST':
+        if tipo == 'streamer':
+            form = PortalAuthenticationForm(request, data=request.POST)
+            contexto['form_streamer'] = form
+            if form.is_valid():
+                auth_login(request, form.get_user())
+                return redirect(_destino_seguro(request, destino))
+        else:
+            form = EspectadorLoginForm(request, data=request.POST)
+            contexto['form_espectador'] = form
+            if form.is_valid():
+                try:
+                    usuario = usuario_espectador(form.cleaned_data['twitch'])
+                except ValidationError as error:
+                    form.add_error('twitch', error)
+                else:
+                    auth_login(request, usuario, backend='django.contrib.auth.backends.ModelBackend')
+                    messages.success(request, f'Ingresaste como espectador: {usuario.first_name}.')
+                    return redirect(_destino_seguro(request, destino))
+
+    if contexto['form_streamer'] is None:
+        contexto['form_streamer'] = PortalAuthenticationForm(request)
+    if contexto['form_espectador'] is None:
+        contexto['form_espectador'] = EspectadorLoginForm(request)
+    return render(request, 'registration/login.html', contexto)
+
+
 @never_cache
 @login_required
 @require_http_methods(FORM_METHODS)
@@ -98,8 +157,9 @@ def votaciones(request, pregunta_id, opcion_id):
                 return redirect(regreso)
 
             nombre = request.user.username[:100]
-            Formulario.objects.create(
-                pregunta=opcion.pregunta, opcion=opcion, votante=request.user, nombre_twitch=nombre, usuario=nombre
+            apodo = (request.user.get_full_name() or nombre)[:100]
+            formulario = Formulario.objects.create(
+                pregunta=opcion.pregunta, opcion=opcion, votante=request.user, nombre_twitch=apodo, usuario=nombre
             )
     except IntegrityError:
         if not votos_de(request.user).filter(pregunta_id=pregunta_id).exists():
@@ -107,6 +167,7 @@ def votaciones(request, pregunta_id, opcion_id):
         messages.info(request, 'Ya registraste un voto en esta categoría.')
     else:
         messages.success(request, f'Voto registrado por {opcion.opcion}.')
+        preparar_competencia(request, settings.ADVIENTO_SLUG, formulario.pk)
     return redirect(regreso)
 
 
@@ -479,6 +540,12 @@ def comparar_resultados(request):
 @require_safe
 def home(request):
     return redirect('portada')
+
+
+@login_required
+@require_safe
+def regalo(request):
+    return redirect('competencia_arcade:acceso', slug=settings.ADVIENTO_SLUG)
 
 
 @require_safe

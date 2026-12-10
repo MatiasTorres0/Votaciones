@@ -1,0 +1,59 @@
+{% extends "competencia_arcade/base.html" %}{% load static %}
+{% block title %}Calendario de Adviento · {{ evento.nombre }}{% endblock %}
+{% block marker %}Calendario de Adviento{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'competencia_arcade/adviento.css' %}">
+<script src="{% static 'competencia_arcade/zona-horaria.js' %}" defer></script>{% endblock %}
+{% block mainattrs %} class="adviento-view"{% endblock %}
+{% block main %}
+<div class="page-heading calendar-title">
+  <div>
+    <p class="label">{{ evento.nombre }}</p>
+    <h1>Calendario de Adviento</h1>
+    <p class="intro">{{ total_dias }} días, {{ total_dias }} juegos. Una casilla nueva cada medianoche en tu horario local.</p>
+  </div>
+  <a class="text-link" href="{% url 'competencia_arcade:premiacion' evento.slug %}">Ver premiación <span aria-hidden="true">→</span></a>
+</div>
+<dl class="score-strip" aria-label="Mi puntaje">
+  <div><dt>Puntos confirmados</dt><dd>{{ confirmados }}</dd></div>
+  <div><dt>Puntos en revisión</dt><dd>{{ provisionales }}</dd></div>
+</dl>
+<div class="calendar-note">
+  {% if not abierto %}<p>La competencia cerró. Ya no se pueden abrir partidas.</p>
+  {% elif not inscrito %}<p>Participa con un voto válido para activar tu calendario. Después no hace falta volver a votar cada día.</p>
+  {% else %}<p>Tienes un intento por juego. Si saltas un día, puedes jugarlo después, mientras el evento siga abierto.</p>{% endif %}
+  {% if abierto and siguiente %}<p class="next-date">Próximo desbloqueo: <time datetime="{{ siguiente|date:'Y-m-d' }}">{{ siguiente|date:"d/m" }}</time> a las 00:00 de tu hora local.</p>{% endif %}
+  {% if inscrito %}
+  <p class="tz-note">Horario local aplicado: <strong>{{ zona_horaria }}</strong>. Si cambias de zona, tus casillas se recalculan automáticamente.</p>
+  <form data-zona-form data-zona-actual="{{ zona_horaria }}" action="{% url 'competencia_arcade:zona_horaria' evento.slug %}" method="post" hidden>
+    {% csrf_token %}
+  </form>
+  {% endif %}
+</div>
+<section aria-labelledby="dias-del-calendario">
+  <div class="section-heading"><h2 id="dias-del-calendario">Las {{ total_dias }} casillas</h2><span class="label">{{ liberados }} de {{ total_dias }} abiertas</span></div>
+  <ol class="calendar-grid" role="list">
+  {% for dia in dias %}
+    <li class="calendar-door{% if dia.es_final %} final-door{% endif %}{% if dia.es_hoy and abierto %} today{% endif %}{% if not dia.desbloqueado %} locked{% endif %}"{% if dia.es_hoy and abierto %} aria-current="date"{% endif %}>
+      <div class="door-top">
+        <span class="day-num" aria-label="Día {{ dia.numero }}">{{ dia.numero|stringformat:"02d" }}</span>
+        <time datetime="{{ dia.fecha|date:'Y-m-d' }}">{{ dia.fecha|date:"d/m" }}</time>
+      </div>
+      {% if dia.desbloqueado %}
+        <h3>{{ dia.titulo }}</h3>
+        {% if dia.jugable %}
+          <form method="post" action="{% url 'competencia_arcade:empezar_dia' evento.slug dia.numero %}">
+            {% csrf_token %}<button type="submit">Empezar <span class="sr-only">{{ dia.titulo }}</span></button>
+          </form>
+        {% elif dia.intento %}
+          <p>{{ dia.intento.get_estado_display }}{% if dia.intento.puntos != None %} · {{ dia.intento.puntos }} pts{% endif %}</p>
+        {% elif not abierto %}<p>Evento cerrado</p>
+        {% else %}<p>Requiere inscripción</p>{% endif %}
+      {% else %}
+        <span class="door-lock" aria-hidden="true"><svg viewBox="0 0 28 28"><rect x="6" y="12" width="16" height="12" rx="1"/><path d="M9 12V8a5 5 0 0 1 10 0v4M14 17v3"/></svg></span>
+        <p>{% if dia.es_final %}Gran final{% else %}Cerrada{% endif %}</p>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+{% endblock %}

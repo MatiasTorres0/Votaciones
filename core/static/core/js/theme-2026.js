@@ -18,7 +18,7 @@
         const dark = preference === 'dark' || (preference === 'auto' && systemTheme.matches);
         root.dataset.theme = dark ? 'dark' : 'light';
         document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
-            meta.content = dark ? '#1c1c19' : '#ffffff';
+            meta.content = dark ? '#171220' : '#fffdf8';
         });
         if (control) {
             control.setAttribute('aria-pressed', String(dark));

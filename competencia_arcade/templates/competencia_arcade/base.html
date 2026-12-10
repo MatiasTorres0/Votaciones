@@ -1,0 +1,21 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="same-origin">
+<title>{% block title %}Arcade de Votaciones{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'competencia_arcade/evento.css' %}">
+{% block head %}{% endblock %}
+</head>
+<body>
+<div class="site-shell">
+<header class="masthead" aria-label="Votaciones">
+<span class="wordmark">Votaciones<span class="wordmark-divider" aria-hidden="true">/</span><span class="wordmark-sub">Arcade</span></span>
+<span class="masthead-note">{% block marker %}Competencia{% endblock %}</span>
+</header>
+<main{% block mainattrs %}{% endblock %}>{% block main %}{% endblock %}</main>
+</div>
+</body>
+</html>

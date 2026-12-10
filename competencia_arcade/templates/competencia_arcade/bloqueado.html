@@ -1,0 +1,6 @@
+{% extends "competencia_arcade/base.html" %}
+{% block title %}Intento no disponible · Arcade de Votaciones{% endblock %}
+{% block main %}
+<div class="page-heading"><div><p class="label">{{ evento.nombre }}</p><h1>{% if error_dia %}Este juego no está disponible{% else %}Este juego no se puede abrir otra vez{% endif %}</h1></div></div>
+<section class="notice"><p>{% if error_dia %}Vuelve al calendario para revisar la fecha, tu acceso o si cerró la competencia.{% else %}El intento ya comenzó, terminó o la competencia cerró.{% endif %}</p><a class="text-link" href="{% url 'competencia_arcade:acceso' evento.slug %}">Volver a la competencia <span aria-hidden="true">→</span></a></section>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "competencia_arcade/base.html" %}{% load static %}
+{% block title %}{{ juego }} · Arcade de Votaciones{% endblock %}
+{% block marker %}Intento único{% endblock %}
+{% block head %}<script defer src="{% static 'competencia_arcade/partida.js' %}"></script>{% endblock %}
+{% block mainattrs %} class="match-view"{% endblock %}
+{% block main %}
+<div class="page-heading compact">
+  <div><p class="label">{{ evento.nombre }}</p><h1>{{ juego }}</h1></div>
+  <span class="limit">Hasta <strong>{{ maximo }}</strong> puntos</span>
+</div>
+<noscript><p>Este juego necesita JavaScript para guardar resultados.</p></noscript>
+<form id="score-csrf" hidden>{% csrf_token %}</form>
+<div class="match-note">
+  <p id="score-status" role="status">Partida iniciada. No recargues esta página.</p>
+  <button id="score-retry" class="secondary" hidden type="button">Reintentar guardar</button>
+</div>
+<iframe id="arcade-frame" title="{{ juego }}" sandbox="allow-scripts" referrerpolicy="no-referrer"
+ src="{% static 'competencia_arcade/partida.html' %}?game={{ intento.juego|urlencode }}&amp;embed=1&amp;intento={{ intento.id }}"
+ data-attempt="{{ intento.id }}" data-save="{% url 'competencia_arcade:resultado' intento.id %}"></iframe>
+<div class="match-footer">
+  <p>Al finalizar, espera la confirmación de guardado. El puntaje se revisará después.</p>
+  <a class="text-link" href="{% url 'competencia_arcade:acceso' evento.slug %}">Volver a la competencia</a>
+</div>
+{% endblock %}

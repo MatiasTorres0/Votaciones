@@ -9,6 +9,7 @@ admin.site.login_form = StaffAuthenticationForm
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('competencia/', include('competencia_arcade.urls')),
     path('', include('core.urls')),
 ]
 

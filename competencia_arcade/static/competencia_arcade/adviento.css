@@ -1,0 +1,27 @@
+.adviento-view .calendar-title{padding-bottom:16px}
+.adviento-view .score-strip{margin-bottom:13px}
+.calendar-note{display:grid;gap:4px;margin:0 0 22px;border-left:2px solid #a973ed;padding:1px 0 1px 10px;font-size:.88rem}
+.calendar-note .next-date{color:#dbc0ff}
+.calendar-note .tz-note{color:var(--muted);font-size:.8rem}
+.calendar-grid{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line);margin:0;padding:0}
+.calendar-door{display:flex;flex-direction:column;min-width:0;min-height:155px;background:#3c2163;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px;align-items:flex-start;gap:5px}
+.calendar-door.locked{background:#221630}
+.calendar-door.today{box-shadow:inset 0 3px var(--accent);background:#51288a}
+.door-top{width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:3px}
+.day-num{font:400 clamp(1.65rem,5vw,2.65rem)/1 Georgia,serif;color:var(--accent);font-variant-numeric:lining-nums}
+.locked .day-num{color:#b39cc5}
+.door-top time{font-size:.76rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.door-lock{width:25px;height:25px;color:#b39cc5;margin-top:4px}
+.door-lock svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round}
+.calendar-door h3{font-size:clamp(.88rem,2.4vw,1.05rem);line-height:1.23;overflow-wrap:anywhere;margin-top:4px}
+.calendar-door p{font-size:.76rem}
+.calendar-door form{margin-top:auto}
+.calendar-door button{min-height:44px;font-size:.82rem;padding:6px 10px}
+@media(max-width:670px){.calendar-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.calendar-door{padding:8px;min-height:133px}}
+@media(max-width:340px){.calendar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.calendar-door.final-door{border-left:2px solid #c58cfb;box-shadow:inset 0 2px #c58cfb}.final-door .day-num{color:#e4c2ff}
+.calendar-door.final-door{grid-column:1/-1;min-height:108px;position:relative}
+.final-door:not(.locked){background:#4c257c}
+.final-door.locked{background:#2b1742}
+.final-door .door-top{max-width:none}
