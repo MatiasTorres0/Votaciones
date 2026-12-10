@@ -1,17 +1,23 @@
 <section class="option-media-panel" data-media-panel data-media-total="{{ recursos|length }}">
-    <p class="option-media-context">{{ opcion }}</p>
+    <header class="option-media-title">
+        <div><p class="kicker">Recursos de la opción</p><h3>{{ opcion }}</h3></div>
+        <span>{{ recursos|length }} asociado{{ recursos|length|pluralize }}</span>
+    </header>
     {% if mensaje %}<p class="notice success" role="status">{{ mensaje }}</p>{% endif %}
-    <form class="site-form option-media-upload" method="post" enctype="multipart/form-data"
-          action="{% url 'multimedia_opcion' opcion.pk %}" data-media-form>
-        {% csrf_token %}
-        <input type="hidden" name="accion" value="crear">
-        {% include 'core/_campos.html' %}
-        <button class="button button-primary" type="submit">Agregar y asociar <span aria-hidden="true">→</span></button>
-    </form>
+    <div class="option-media-upload">
+        <div class="option-media-section-heading"><span aria-hidden="true">＋</span><div><strong>Subir un recurso nuevo</strong><small>Imagen, video local o enlace de YouTube.</small></div></div>
+        <form class="site-form" method="post" enctype="multipart/form-data"
+              action="{% url 'multimedia_opcion' opcion.pk %}" data-media-form>
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="crear">
+            {% include 'core/_campos.html' %}
+            <button class="button button-primary" type="submit">Agregar y asociar <span aria-hidden="true">→</span></button>
+        </form>
+    </div>
 
     {% if hay_recursos or vincular.errors %}
         <details class="option-media-library"{% if vincular.errors %} open{% endif %}>
-            <summary>Usar un recurso de la biblioteca</summary>
+            <summary><span aria-hidden="true">◇</span> Usar un recurso de la biblioteca</summary>
             <form class="site-form" method="post" action="{% url 'multimedia_opcion' opcion.pk %}" data-media-form>
                 {% csrf_token %}
                 <input type="hidden" name="accion" value="vincular">
@@ -28,7 +34,7 @@
                 {% for recurso in recursos %}
                     <li>
                         {% if recurso.is_image %}
-                            <img src="{{ recurso.content_url }}" width="42" height="42" alt="" loading="lazy">
+                            <img src="{{ recurso.content_url }}" width="42" height="42" alt="" loading="lazy" decoding="async">
                         {% endif %}
                         <div class="option-media-resource-name">
                             <strong>{{ recurso }}</strong>

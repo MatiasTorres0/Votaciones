@@ -9,13 +9,15 @@
     <title>{% block title %}Awards 2026{% endblock %}</title>
     <link rel="icon" href="{% static 'core/img/awards-2026-icon.png' %}" type="image/png">
     <script src="{% static 'core/js/theme-2026.js' %}"></script>
-    <link rel="stylesheet" href="{% static 'core/css/awards-2026.css' %}">
+    <link rel="stylesheet" href="{% static 'core/css/awards-2026.css' %}?v=20261210-ui">
     {% block extra_head %}{% endblock %}
     <script src="{% static 'core/js/awards-2026.js' %}" defer></script>
     <script src="{% static 'core/js/nav-2026.js' %}" defer></script>
     <script src="{% static 'core/js/dropdown-2026.js' %}" defer></script>
+    <script src="{% static 'core/js/ui-2026.js' %}" defer></script>
 </head>
 <body>
+    <div class="route-progress" aria-hidden="true" data-route-progress></div>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
     <header class="site-header">
         <div class="layout nav-bar">
@@ -25,13 +27,13 @@
             </a>
             <nav class="nav-links" aria-label="Navegación principal">
                 <a class="nav-link" href="{% url 'portada' %}#categorias">Votaciones</a>
-                {% if request.user.is_staff %}
-                    <a class="nav-link" href="{% url 'lista_encuestas' %}">Gestión</a>
+                {% if resultado_publicado %}
+                    <a class="nav-link" href="{% url 'resultados' resultado_publicado.pk %}">Resultados</a>
                 {% endif %}
                 {% if request.user.is_authenticated %}
-                    <a class="nav-link" href="{% url 'regalo' %}">Calendario</a>
+                    <a class="nav-link" href="{% url 'regalo' %}">Calendario de Adviento</a>
                 {% else %}
-                    <a class="nav-link" href="{% url 'login' %}?next={% url 'regalo' %}">Calendario</a>
+                    <a class="nav-link" href="{% url 'login' %}?tipo=espectador&amp;next={% url 'regalo' %}">Calendario de Adviento</a>
                 {% endif %}
             </nav>
             <div class="nav-actions">
@@ -41,12 +43,62 @@
                     <span class="theme-sun" aria-hidden="true">☀</span>
                 </button>
                 {% if request.user.is_authenticated %}
-                    <form class="nav-session" method="post" action="{% url 'logout' %}">
-                        {% csrf_token %}
-                        <button class="button button-small button-outline" type="submit">Salir</button>
-                    </form>
+                    <div class="nav-dropdown account-menu" data-dropdown>
+                        <button class="button button-small button-outline nav-dropdown-trigger account-trigger"
+                                type="button" id="nav-cuenta" data-dropdown-trigger aria-expanded="false"
+                                aria-controls="nav-cuenta-panel" aria-haspopup="menu">
+                            <span class="nav-account-name">{{ request.user.first_name|default:request.user.username }}</span>
+                            <span class="nav-dropdown-caret" aria-hidden="true"></span>
+                        </button>
+                        <div class="nav-dropdown-panel account-panel" id="nav-cuenta-panel" data-dropdown-panel
+                             role="menu" aria-labelledby="nav-cuenta">
+                            {% if request.user.is_staff %}
+                                <a class="nav-dropdown-item" role="menuitem" href="{% url 'lista_encuestas' %}">
+                                    <span class="nav-dropdown-symbol" aria-hidden="true">⚙</span>
+                                    <span class="nav-dropdown-copy">
+                                        <strong>Panel de gestión</strong>
+                                        <small>Administra encuestas y resultados.</small>
+                                    </span>
+                                </a>
+                            {% endif %}
+                            <form class="nav-account-form" method="post" action="{% url 'logout' %}">
+                                {% csrf_token %}
+                                <button class="nav-dropdown-item nav-dropdown-button" type="submit" role="menuitem">
+                                    <span class="nav-dropdown-symbol" aria-hidden="true">↪</span>
+                                    <span class="nav-dropdown-copy">
+                                        <strong>Cerrar sesión</strong>
+                                        <small>Salir de esta cuenta.</small>
+                                    </span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
                 {% else %}
-                    <a class="button button-small button-primary nav-session" href="{% url 'login' %}">Ingresar</a>
+                    <div class="nav-dropdown account-menu" data-dropdown>
+                        <button class="button button-small button-primary nav-dropdown-trigger login-trigger"
+                                type="button" id="nav-login" data-dropdown-trigger aria-expanded="false"
+                                aria-controls="nav-login-panel" aria-haspopup="menu">
+                            <span>Login</span>
+                            <span class="nav-dropdown-caret" aria-hidden="true"></span>
+                        </button>
+                        <div class="nav-dropdown-panel account-panel" id="nav-login-panel" data-dropdown-panel
+                             role="menu" aria-labelledby="nav-login">
+                            <a class="nav-dropdown-item" role="menuitem" href="{% url 'login' %}?tipo=streamer">
+                                <span class="nav-dropdown-symbol" aria-hidden="true">★</span>
+                                <span class="nav-dropdown-copy">
+                                    <strong>Login</strong>
+                                    <small>Usuario y contraseña. Acceso completo.</small>
+                                </span>
+                            </a>
+                            <a class="nav-dropdown-item" role="menuitem" href="{% url 'login' %}?tipo=espectador">
+                                <span class="nav-dropdown-symbol" aria-hidden="true">@</span>
+                                <span class="nav-dropdown-copy">
+                                    <strong>Login Twitch</strong>
+                                    <small>Solo necesitas tu nombre de usuario.</small>
+                                </span>
+                            </a>
+                        </div>
+                    </div>
                 {% endif %}
                 <button class="nav-toggle" type="button" data-nav-toggle
                         aria-expanded="false" aria-controls="nav-movil" aria-label="Abrir menú de navegación">
@@ -57,22 +109,33 @@
         <div class="nav-mobile" id="nav-movil" data-nav-panel>
             <nav class="layout nav-mobile-inner" aria-label="Navegación móvil">
                 <a class="nav-mobile-link" href="{% url 'portada' %}#categorias">Votaciones</a>
-                {% if request.user.is_staff %}
-                    <a class="nav-mobile-link" href="{% url 'lista_encuestas' %}">Gestión</a>
+                {% if resultado_publicado %}
+                    <a class="nav-mobile-link" href="{% url 'resultados' resultado_publicado.pk %}">Resultados</a>
                 {% endif %}
                 {% if request.user.is_authenticated %}
-                    <a class="nav-mobile-link" href="{% url 'regalo' %}">Calendario</a>
+                    <a class="nav-mobile-link" href="{% url 'regalo' %}">Calendario de Adviento</a>
+                {% else %}
+                    <a class="nav-mobile-link" href="{% url 'login' %}?tipo=espectador&amp;next={% url 'regalo' %}">Calendario de Adviento</a>
+                {% endif %}
+                {% if request.user.is_staff %}
+                    <a class="nav-mobile-link" href="{% url 'lista_encuestas' %}">Panel de gestión</a>
+                {% endif %}
+                {% if request.user.is_authenticated %}
                     <form class="nav-mobile-session" method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
-                        <button class="button button-small button-outline" type="submit">Salir</button>
+                        <span class="nav-mobile-user">{{ request.user.first_name|default:request.user.username }}</span>
+                        <button class="button button-small button-outline" type="submit">Cerrar sesión</button>
                     </form>
                 {% else %}
-                    <a class="nav-mobile-link" href="{% url 'login' %}?next={% url 'regalo' %}">Calendario</a>
-                    <a class="button button-small button-primary nav-mobile-session" href="{% url 'login' %}">Ingresar</a>
+                    <div class="nav-mobile-access">
+                        <a class="button button-primary" href="{% url 'login' %}?tipo=streamer">Login</a>
+                        <a class="button button-outline" href="{% url 'login' %}?tipo=espectador">Login Twitch</a>
+                    </div>
                 {% endif %}
             </nav>
         </div>
     </header>
+    {% block workspace_bar %}{% endblock %}
     <main class="layout main-content" id="contenido" tabindex="-1">
         {% if messages %}
             <div class="messages">
@@ -97,10 +160,13 @@
                 <ul>
                     <li><a href="{% url 'portada' %}">Inicio</a></li>
                     <li><a href="{% url 'portada' %}#categorias">Categorías</a></li>
+                    {% if resultado_publicado %}
+                        <li><a href="{% url 'resultados' resultado_publicado.pk %}">Resultados</a></li>
+                    {% endif %}
                     {% if request.user.is_authenticated %}
                         <li><a href="{% url 'regalo' %}">Calendario de Adviento</a></li>
                     {% else %}
-                        <li><a href="{% url 'login' %}?next={% url 'regalo' %}">Calendario de Adviento</a></li>
+                        <li><a href="{% url 'login' %}?tipo=espectador&amp;next={% url 'regalo' %}">Calendario de Adviento</a></li>
                     {% endif %}
                 </ul>
             </nav>
@@ -119,7 +185,8 @@
                             </form>
                         </li>
                     {% else %}
-                        <li><a href="{% url 'login' %}">Ingresar</a></li>
+                        <li><a href="{% url 'login' %}?tipo=streamer">Login</a></li>
+                        <li><a href="{% url 'login' %}?tipo=espectador">Login Twitch</a></li>
                     {% endif %}
                 </ul>
             </nav>

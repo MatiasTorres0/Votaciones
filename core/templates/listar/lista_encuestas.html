@@ -1,73 +1,205 @@
 {% extends 'gestion/base.html' %}
-{% block title %}Encuestas · Gestión · Awards 2026{% endblock %}
+{% block title %}Dashboard · Gestión · Awards 2026{% endblock %}
 {% block content %}
-<section class="manager">
-    <header class="manager-heading">
-        <div>
-            <h1>Encuestas</h1>
-            <p>Administra la votación, sus categorías y sus resultados.</p>
-        </div>
-        <div class="actions">
-            <a class="button button-outline" href="{% url 'comparar_resultados' %}">Comparar Excel</a>
-            <a class="button button-primary" href="{% url 'crear_encuesta' %}"><span aria-hidden="true">＋</span> Nueva encuesta</a>
-        </div>
-    </header>
-    <nav class="manager-states" aria-label="Filtrar por estado">
-        <a class="state-filter" href="{% url 'lista_encuestas' %}{% querystring estado=None %}"{% if not filtro %} aria-current="true"{% endif %}>
-            <span>Todas</span><strong>{{ total_encuestas }}</strong>
-        </a>
-        <a class="state-filter" href="{% querystring estado='ACTIVA' %}"{% if filtro == 'ACTIVA' %} aria-current="true"{% endif %}>
-            <span><i class="status-dot is-open" aria-hidden="true"></i> Abiertas</span><strong>{{ activas }}</strong>
-        </a>
-        <a class="state-filter" href="{% querystring estado='PROGRAMADA' %}"{% if filtro == 'PROGRAMADA' %} aria-current="true"{% endif %}>
-            <span><i class="status-dot is-upcoming" aria-hidden="true"></i> Programadas</span><strong>{{ programadas }}</strong>
-        </a>
-        <a class="state-filter" href="{% querystring estado='TERMINADA' %}"{% if filtro == 'TERMINADA' %} aria-current="true"{% endif %}>
-            <span>Cerradas</span><strong>{{ cerradas }}</strong>
-        </a>
-    </nav>
-    <form class="manager-search" method="get" role="search" aria-label="Buscar encuestas">
-        {% if filtro %}<input type="hidden" name="estado" value="{{ filtro }}">{% endif %}
-        <div class="field">
-            <label for="buscar">Buscar por título</label>
-            <input id="buscar" name="q" value="{{ busqueda }}" type="search" maxlength="200" placeholder="Nombre de la encuesta">
-        </div>
-        <button class="button button-outline" type="submit">Buscar</button>
-        {% if filtro or busqueda %}<a class="text-link" href="{% url 'lista_encuestas' %}">Limpiar filtros</a>{% endif %}
-    </form>
-
-    <div class="survey-catalog">
-        {% for encuesta in encuestas %}
-            <article class="card survey-tile" aria-labelledby="encuesta-{{ encuesta.pk }}">
-                <div class="survey-tile-main">
-                    {% include 'core/_estado.html' %}
-                    <h2 id="encuesta-{{ encuesta.pk }}">{{ encuesta }}</h2>
-                    {% if encuesta.descripcion %}<p>{{ encuesta.descripcion|truncatechars:115 }}</p>{% endif %}
-                </div>
-                <dl class="survey-metrics">
-                    <div><dt>Categorías</dt><dd>{{ encuesta.total_preguntas }}</dd></div>
-                    <div><dt>Votos</dt><dd>{{ encuesta.total_votos }}</dd></div>
-                </dl>
-                {% if encuesta.fecha_inicio or encuesta.fecha_fin %}
-                    <div class="survey-dates">
-                        {% if encuesta.fecha_inicio %}<p>Apertura <time datetime="{{ encuesta.fecha_inicio|date:'c' }}">{{ encuesta.fecha_inicio|date:"j M Y · H:i" }}</time></p>{% endif %}
-                        {% if encuesta.fecha_fin %}<p>Cierre <time datetime="{{ encuesta.fecha_fin|date:'c' }}">{{ encuesta.fecha_fin|date:"j M Y · H:i" }}</time></p>{% endif %}
-                    </div>
-                {% endif %}
-                <div class="survey-tile-actions">
-                    <a class="button button-primary" href="{% url 'lista_preguntas' encuesta.pk %}">Abrir editor <span aria-hidden="true">→</span></a>
-                    <a class="button button-outline" href="{% url 'resultados' encuesta.pk %}">Resultados</a>
-                </div>
-            </article>
-        {% empty %}
-            <div class="empty card manager-empty">
-                <div>
-                    <h2>No hay encuestas para mostrar</h2>
-                    {% if filtro or busqueda %}<p>Ajusta la búsqueda o los filtros para ver otras encuestas.</p>
-                    {% else %}<p>Crea una encuesta para empezar a preparar la votación.</p>{% endif %}
-                </div>
+<section class="manager admin-dashboard">
+    <header class="dashboard-hero">
+        <div class="dashboard-hero-copy">
+            <p class="kicker"><span aria-hidden="true">✦</span> Centro de control</p>
+            <h1>Todo tu premio,<br><em>en un solo lugar.</em></h1>
+            <p>Crea la votación, prepara sus categorías y publica los resultados sin perderte entre pantallas.</p>
+            <div class="actions">
+                <a class="button button-primary" href="{% url 'crear_encuesta' %}">
+                    <span aria-hidden="true">＋</span> Nueva encuesta
+                </a>
+                <a class="button button-outline" href="{% url 'portada' %}">
+                    Ver sitio público <span aria-hidden="true">↗</span>
+                </a>
             </div>
-        {% endfor %}
-    </div>
+        </div>
+        <aside class="dashboard-focus" aria-labelledby="estado-actual">
+            <div class="dashboard-focus-label">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span id="estado-actual">Ahora mismo</span>
+            </div>
+            {% if filtro or busqueda %}
+                <p>Vista filtrada</p>
+                <h2>{{ encuestas|length }} encuesta{{ encuestas|length|pluralize }} encontrada{{ encuestas|length|pluralize }}</h2>
+                <p class="dashboard-focus-date">Usa la biblioteca para revisar los resultados o vuelve a ver todo el panel.</p>
+                <a class="button button-primary button-small" href="{% url 'lista_encuestas' %}">
+                    Quitar filtros <span aria-hidden="true">→</span>
+                </a>
+            {% elif encuesta_activa %}
+                <p>Votación abierta</p>
+                <h2>{{ encuesta_activa }}</h2>
+                <dl>
+                    <div><dt>Categorías</dt><dd>{{ encuesta_activa.total_preguntas }}</dd></div>
+                    <div><dt>Votos</dt><dd>{{ encuesta_activa.total_votos }}</dd></div>
+                </dl>
+                <a class="button button-primary button-small" href="{% url 'lista_preguntas' encuesta_activa.pk %}">
+                    Gestionar ahora <span aria-hidden="true">→</span>
+                </a>
+            {% elif encuesta_programada %}
+                <p>Próximo lanzamiento</p>
+                <h2>{{ encuesta_programada }}</h2>
+                {% if encuesta_programada.fecha_inicio %}
+                    <p class="dashboard-focus-date">Abre el <time datetime="{{ encuesta_programada.fecha_inicio|date:'c' }}">{{ encuesta_programada.fecha_inicio|date:"j M · H:i" }}</time></p>
+                {% endif %}
+                <a class="button button-primary button-small" href="{% url 'editar_encuesta' encuesta_programada.pk %}">
+                    Revisar programación <span aria-hidden="true">→</span>
+                </a>
+            {% else %}
+                <p>Sin votaciones activas</p>
+                <h2>Es un buen momento para preparar la próxima edición.</h2>
+                <a class="button button-primary button-small" href="{% url 'crear_encuesta' %}">
+                    Empezar ahora <span aria-hidden="true">→</span>
+                </a>
+            {% endif %}
+        </aside>
+    </header>
+
+    <section class="dashboard-metrics" aria-label="Resumen del panel">
+        <article class="dashboard-metric metric-primary">
+            <span class="metric-icon" aria-hidden="true">▦</span>
+            <div><span>Encuestas</span><strong>{{ total_encuestas }}</strong><small>{{ resultados_publicos }} con resultados públicos</small></div>
+        </article>
+        <article class="dashboard-metric">
+            <span class="metric-icon" aria-hidden="true">✓</span>
+            <div><span>Votos recibidos</span><strong>{{ total_votos }}</strong><small>{{ votos_recientes }} en los últimos 7 días</small></div>
+        </article>
+        <article class="dashboard-metric">
+            <span class="metric-icon" aria-hidden="true">◇</span>
+            <div><span>Categorías</span><strong>{{ total_categorias }}</strong><small>en todas las encuestas</small></div>
+        </article>
+        <article class="dashboard-metric">
+            <span class="metric-icon" aria-hidden="true">◷</span>
+            <div><span>Programadas</span><strong>{{ programadas }}</strong><small>{{ activas }} abiertas · {{ cerradas }} cerradas</small></div>
+        </article>
+    </section>
+
+    <section class="dashboard-shortcuts" aria-labelledby="accesos-rapidos">
+        <div>
+            <h2 id="accesos-rapidos">Accesos rápidos</h2>
+            <p>Las tareas que más vas a usar, a un clic.</p>
+        </div>
+        <nav aria-label="Accesos rápidos de gestión">
+            <a href="{% url 'crear_encuesta' %}"><span aria-hidden="true">＋</span><strong>Crear encuesta</strong><small>Desde cero</small></a>
+            <a href="{% querystring estado='ACTIVA' %}"><span aria-hidden="true">●</span><strong>Votaciones abiertas</strong><small>{{ activas }} en curso</small></a>
+            <a href="{% url 'comparar_resultados' %}"><span aria-hidden="true">⇄</span><strong>Comparar Excel</strong><small>Contrastar reportes</small></a>
+            <a href="{% url 'portada' %}#categorias"><span aria-hidden="true">↗</span><strong>Ver votación</strong><small>Experiencia pública</small></a>
+        </nav>
+    </section>
+
+    <section class="dashboard-catalog" aria-labelledby="titulo-encuestas">
+        <header class="dashboard-catalog-heading">
+            <div>
+                <p class="kicker">Biblioteca</p>
+                <h2 id="titulo-encuestas">Tus encuestas</h2>
+            </div>
+            <form class="manager-search" method="get" role="search" aria-label="Buscar encuestas">
+                {% if filtro %}<input type="hidden" name="estado" value="{{ filtro }}">{% endif %}
+                <div class="field">
+                    <label class="visually-hidden" for="buscar">Buscar por título</label>
+                    <input id="buscar" name="q" value="{{ busqueda }}" type="search" maxlength="200" placeholder="Buscar una encuesta…">
+                </div>
+                <button class="button button-outline" type="submit">Buscar</button>
+                {% if filtro or busqueda %}<a class="text-link" href="{% url 'lista_encuestas' %}">Limpiar</a>{% endif %}
+            </form>
+        </header>
+
+        <nav class="manager-states" aria-label="Filtrar por estado">
+            <a class="state-filter" href="{% url 'lista_encuestas' %}{% querystring estado=None %}"{% if not filtro %} aria-current="true"{% endif %}>
+                <span>Todas</span><strong>{{ total_encuestas }}</strong>
+            </a>
+            <a class="state-filter" href="{% querystring estado='ACTIVA' %}"{% if filtro == 'ACTIVA' %} aria-current="true"{% endif %}>
+                <span><i class="status-dot is-open" aria-hidden="true"></i> Abiertas</span><strong>{{ activas }}</strong>
+            </a>
+            <a class="state-filter" href="{% querystring estado='PROGRAMADA' %}"{% if filtro == 'PROGRAMADA' %} aria-current="true"{% endif %}>
+                <span><i class="status-dot is-upcoming" aria-hidden="true"></i> Programadas</span><strong>{{ programadas }}</strong>
+            </a>
+            <a class="state-filter" href="{% querystring estado='TERMINADA' %}"{% if filtro == 'TERMINADA' %} aria-current="true"{% endif %}>
+                <span>Cerradas</span><strong>{{ cerradas }}</strong>
+            </a>
+        </nav>
+
+        <div class="survey-catalog">
+            {% for encuesta in encuestas %}
+                <article class="card survey-tile dashboard-survey-card" aria-labelledby="encuesta-{{ encuesta.pk }}">
+                    <header class="dashboard-survey-heading">
+                        {% include 'core/_estado.html' %}
+                        {% if encuesta.resultados_visibles %}
+                            <span class="publication-pill is-public">Resultados visibles</span>
+                        {% else %}
+                            <span class="publication-pill">Resultados privados</span>
+                        {% endif %}
+                    </header>
+                    <div class="survey-tile-main">
+                        <h3 id="encuesta-{{ encuesta.pk }}">{{ encuesta }}</h3>
+                        {% if encuesta.descripcion %}
+                            <p>{{ encuesta.descripcion|truncatechars:135 }}</p>
+                        {% else %}
+                            <p class="muted">Sin descripción. Puedes añadir contexto desde Configurar.</p>
+                        {% endif %}
+                    </div>
+                    <div class="dashboard-survey-data">
+                        <dl class="survey-metrics">
+                            <div><dt>Categorías</dt><dd>{{ encuesta.total_preguntas }}</dd></div>
+                            <div><dt>Votos</dt><dd>{{ encuesta.total_votos }}</dd></div>
+                        </dl>
+                        <div class="survey-dates">
+                            {% if encuesta.fecha_inicio %}
+                                <p><span>Abre</span><time datetime="{{ encuesta.fecha_inicio|date:'c' }}">{{ encuesta.fecha_inicio|date:"j M · H:i" }}</time></p>
+                            {% endif %}
+                            {% if encuesta.fecha_fin %}
+                                <p><span>Cierra</span><time datetime="{{ encuesta.fecha_fin|date:'c' }}">{{ encuesta.fecha_fin|date:"j M · H:i" }}</time></p>
+                            {% endif %}
+                            {% if not encuesta.fecha_inicio and not encuesta.fecha_fin %}
+                                <p><span>Horario</span>Sin fechas límite</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <footer class="survey-tile-actions dashboard-survey-actions">
+                        <a class="button button-primary" href="{% url 'lista_preguntas' encuesta.pk %}">
+                            Gestionar <span aria-hidden="true">→</span>
+                        </a>
+                        <a class="button button-outline" href="{% url 'editar_encuesta' encuesta.pk %}">Configurar</a>
+                        <a class="button button-outline" href="{% url 'resultados' encuesta.pk %}">Resultados</a>
+                        <div class="nav-dropdown survey-more" data-dropdown>
+                            <button class="button button-small button-outline nav-dropdown-trigger"
+                                    type="button" id="acciones-{{ encuesta.pk }}" data-dropdown-trigger
+                                    aria-expanded="false" aria-controls="acciones-panel-{{ encuesta.pk }}" aria-haspopup="menu">
+                                Más <span class="nav-dropdown-caret" aria-hidden="true"></span>
+                            </button>
+                            <div class="nav-dropdown-panel survey-more-panel" id="acciones-panel-{{ encuesta.pk }}"
+                                 data-dropdown-panel role="menu" aria-labelledby="acciones-{{ encuesta.pk }}">
+                                <a class="nav-dropdown-item" role="menuitem" href="{% url 'lista_preguntas' encuesta.pk %}?nueva=1#editor-categoria">
+                                    <span class="nav-dropdown-symbol" aria-hidden="true">＋</span>
+                                    <span class="nav-dropdown-copy"><strong>Nueva categoría</strong><small>Ir directo al creador.</small></span>
+                                </a>
+                                <a class="nav-dropdown-item" role="menuitem" href="{% url 'importar_preguntas' encuesta.pk %}">
+                                    <span class="nav-dropdown-symbol" aria-hidden="true">↑</span>
+                                    <span class="nav-dropdown-copy"><strong>Importar TXT</strong><small>Cargar varias preguntas.</small></span>
+                                </a>
+                            </div>
+                        </div>
+                    </footer>
+                </article>
+            {% empty %}
+                <div class="dashboard-empty">
+                    <span class="dashboard-empty-mark" aria-hidden="true">✦</span>
+                    <div>
+                        <p class="kicker">Primer paso</p>
+                        <h2>{% if filtro or busqueda %}No encontramos encuestas{% else %}Crea tu primera encuesta{% endif %}</h2>
+                        {% if filtro or busqueda %}
+                            <p>Prueba con otro título o limpia los filtros para ver todo.</p>
+                            <a class="button button-outline" href="{% url 'lista_encuestas' %}">Limpiar filtros</a>
+                        {% else %}
+                            <p>Define el título y las fechas. Después podrás agregar categorías, opciones y multimedia en pocos pasos.</p>
+                            <a class="button button-primary" href="{% url 'crear_encuesta' %}"><span aria-hidden="true">＋</span> Crear encuesta</a>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
 </section>
 {% endblock %}

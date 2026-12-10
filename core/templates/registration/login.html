@@ -1,15 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}Ingresar · Awards 2026{% endblock %}
+{% block title %}{{ tipo_label }} · Awards 2026{% endblock %}
 {% block content %}
 <div class="login-layout">
     <div class="login-visual" aria-hidden="true"></div>
     <section class="login-panel">
         <p class="kicker"><span aria-hidden="true">✦</span> Awards 2026</p>
-        <h1>Ingresa a tu cuenta</h1>
+        <h1>{{ tipo_label }}</h1>
         {% if tipo == 'streamer' %}
-            <p class="muted">Acceso para streamers con el usuario y la contraseña que entregó la organización.</p>
+            <p class="muted">Ingresa con el usuario y la contraseña de una cuenta habilitada por la organización. Este acceso permite entrar a todas las funciones disponibles para tu cuenta.</p>
         {% else %}
-            <p class="muted">Entra como espectador con tu usuario de Twitch. No necesitas contraseña.</p>
+            <p class="muted">Ingresa tu nombre de usuario de Twitch. No necesitas contraseña; se usará para identificar tu participación.</p>
         {% endif %}
         <div class="access-menu" data-dropdown>
             <button class="access-trigger" type="button" id="access-trigger" data-dropdown-trigger
@@ -22,14 +22,14 @@
                 <a class="access-option" role="menuitem"
                    href="?tipo=streamer{% if next %}&amp;next={{ next|urlencode }}{% endif %}#acceso-formulario"
                    {% if tipo == 'streamer' %}aria-current="true"{% endif %}>
-                    <strong>Login Streamer</strong>
-                    <small>Usuario y contraseña de la organización.</small>
+                    <strong>Login</strong>
+                    <small>Usuario y contraseña. Acceso completo.</small>
                 </a>
                 <a class="access-option" role="menuitem"
                    href="?tipo=espectador{% if next %}&amp;next={{ next|urlencode }}{% endif %}#acceso-formulario"
                    {% if tipo == 'espectador' %}aria-current="true"{% endif %}>
-                    <strong>Login Espectadores</strong>
-                    <small>Con tu usuario de Twitch, sin contraseña.</small>
+                    <strong>Login Twitch</strong>
+                    <small>Solo necesitas tu nombre de usuario.</small>
                 </a>
             </div>
         </div>
@@ -39,7 +39,7 @@
                 <input type="hidden" name="tipo" value="streamer">
                 {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
                 {% include 'core/_campos.html' with form=form_streamer %}
-                <button class="button button-primary" type="submit">Ingresar como streamer <span aria-hidden="true">→</span></button>
+                <button class="button button-primary" type="submit">Entrar con mi cuenta <span aria-hidden="true">→</span></button>
             </form>
         {% else %}
             <form method="post" class="site-form" id="acceso-formulario" action="{% url 'login' %}?tipo=espectador">
@@ -48,7 +48,7 @@
                 {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
                 {% include 'core/_campos.html' with form=form_espectador %}
                 <p class="login-note">Usaremos este nombre para identificar tus votos y tu calendario.</p>
-                <button class="button button-primary" type="submit">Entrar con Twitch <span aria-hidden="true">→</span></button>
+                <button class="button button-primary" type="submit">Continuar con Twitch <span aria-hidden="true">→</span></button>
             </form>
         {% endif %}
     </section>

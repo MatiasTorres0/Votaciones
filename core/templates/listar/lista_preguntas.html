@@ -8,6 +8,11 @@
 {% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'lista_encuestas' %}"><span aria-hidden="true">←</span> Encuestas</a>
+<nav class="editor-steps" aria-label="Flujo de configuración de la encuesta">
+    <a href="{% url 'editar_encuesta' encuesta.pk %}"><b>1</b> Configuración</a>
+    <span aria-current="step"><b>2</b> Categorías</span>
+    <a href="{% url 'resultados' encuesta.pk %}"><b>3</b> Resultados</a>
+</nav>
 <section class="manager survey-manager">
     <header class="manager-heading survey-editor-heading">
         <div>

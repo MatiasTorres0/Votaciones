@@ -9,7 +9,7 @@
         {% endif %}
     {% endwith %}
 {% elif pieza.is_image %}
-    <img class="media-preview" src="{{ pieza.content_url }}" alt="{{ pieza }}" loading="lazy">
+    <img class="media-preview" src="{{ pieza.content_url }}" alt="{{ pieza }}" loading="lazy" decoding="async">
 {% elif pieza.content_type %}
     <video class="media-preview" controls preload="metadata">
         <source src="{{ pieza.content_url }}" type="{{ pieza.content_type }}">

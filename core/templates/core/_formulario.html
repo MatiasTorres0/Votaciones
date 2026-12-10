@@ -1,17 +1,35 @@
 <a class="back-link" href="{{ regreso }}"><span aria-hidden="true">←</span> {{ volver|default:"Volver" }}</a>
-<section class="workspace editor">
-    <header class="page-heading">
-        {% if contexto %}<p class="kicker">{{ contexto }}</p>{% endif %}
-        <h1>{{ titulo }}</h1>
-        {% if detalle %}<p>{{ detalle }}</p>{% endif %}
-    </header>
-    <form class="card site-form" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}>
-        {% csrf_token %}
-        {% include 'core/_campos.html' %}
-        <div class="actions form-actions">
-            <button class="button button-primary" type="submit">{{ guardar }} <span aria-hidden="true">→</span></button>
-            <a class="button button-outline" href="{{ regreso }}">Cancelar</a>
+<section class="workspace editor admin-form-page">
+    <header class="admin-form-heading">
+        <div>
+            {% if contexto %}<p class="kicker">{{ contexto }}</p>{% endif %}
+            <h1>{{ titulo }}</h1>
+            {% if detalle %}<p>{{ detalle }}</p>{% else %}<p>Completa la información y guarda cuando esté lista.</p>{% endif %}
         </div>
-    </form>
-    {% if multimedia %}<a class="text-link" href="{{ multimedia }}">Gestionar multimedia de la categoría <span aria-hidden="true">→</span></a>{% endif %}
+        <span class="form-step-chip" aria-hidden="true"><b>1</b> Datos</span>
+    </header>
+    <div class="admin-form-layout">
+        <form class="card site-form admin-form-card" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %} data-admin-form>
+            {% csrf_token %}
+            <div class="admin-form-fields">{% include 'core/_campos.html' %}</div>
+            <div class="actions form-actions admin-form-actions">
+                <a class="button button-outline" href="{{ regreso }}">Cancelar</a>
+                <button class="button button-primary" type="submit">{{ guardar }} <span aria-hidden="true">→</span></button>
+            </div>
+        </form>
+        <aside class="card admin-form-guide" aria-labelledby="guia-formulario">
+            <span class="admin-form-guide-icon" aria-hidden="true">✦</span>
+            <div>
+                <p class="kicker">Flujo guiado</p>
+                <h2 id="guia-formulario">Sin pasos innecesarios</h2>
+                <p>Todo queda en esta pantalla. Revisa los campos y guarda para continuar automáticamente.</p>
+            </div>
+            <ol>
+                <li><span>1</span><div><strong>Completa</strong><small>Los campos obligatorios están marcados por el navegador.</small></div></li>
+                <li><span>2</span><div><strong>Guarda una vez</strong><small>La interfaz evita envíos duplicados.</small></div></li>
+                <li><span>3</span><div><strong>Continúa</strong><small>Volverás al lugar correcto para seguir trabajando.</small></div></li>
+            </ol>
+            {% if multimedia %}<a class="text-link" href="{{ multimedia }}">Gestionar multimedia <span aria-hidden="true">→</span></a>{% endif %}
+        </aside>
+    </div>
 </section>

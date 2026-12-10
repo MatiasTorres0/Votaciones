@@ -13,6 +13,7 @@ if (mediaDialog && typeof mediaDialog.showModal === 'function') {
         status.hidden = false;
         status.textContent = options.method === 'POST' ? 'Guardando multimedia…' : 'Cargando multimedia…';
         fallback.hidden = true;
+        mediaDialog.setAttribute('data-loading', '');
         body.setAttribute('aria-busy', 'true');
 
         try {
@@ -38,7 +39,10 @@ if (mediaDialog && typeof mediaDialog.showModal === 'function') {
             fallback.href = link.href;
             fallback.hidden = false;
         } finally {
-            if (number === requestNumber) body.removeAttribute('aria-busy');
+            if (number === requestNumber) {
+                body.removeAttribute('aria-busy');
+                mediaDialog.removeAttribute('data-loading');
+            }
         }
     }
 

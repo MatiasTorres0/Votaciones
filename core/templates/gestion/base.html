@@ -1,5 +1,37 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block extra_head %}
-    <link rel="stylesheet" href="{% static 'core/css/gestion-2026.css' %}">
+    <link rel="stylesheet" href="{% static 'core/css/gestion-dashboard-2026.css' %}?v=20261210-ui">
+{% endblock %}
+{% block workspace_bar %}
+    {% if request.user.is_staff %}
+        <div class="admin-workspace-bar">
+            <div class="layout admin-workspace-inner">
+                <a class="admin-workspace-brand" href="{% url 'lista_encuestas' %}">
+                    <span class="admin-workspace-mark" aria-hidden="true">✦</span>
+                    <span>
+                        <small>Panel administrativo</small>
+                        <strong>Gestión de premios</strong>
+                    </span>
+                </a>
+                <nav class="admin-workspace-nav" aria-label="Secciones de gestión">
+                    <a href="{% url 'lista_encuestas' %}"
+                       {% if request.resolver_match.url_name == 'lista_encuestas' %}aria-current="page"{% endif %}>
+                        Resumen
+                    </a>
+                    <a href="{% url 'crear_encuesta' %}"
+                       {% if request.resolver_match.url_name == 'crear_encuesta' %}aria-current="page"{% endif %}>
+                        Nueva encuesta
+                    </a>
+                    <a href="{% url 'comparar_resultados' %}"
+                       {% if request.resolver_match.url_name == 'comparar_resultados' %}aria-current="page"{% endif %}>
+                        Comparar resultados
+                    </a>
+                </nav>
+                <a class="admin-public-link" href="{% url 'portada' %}">
+                    Ver sitio <span aria-hidden="true">↗</span>
+                </a>
+            </div>
+        </div>
+    {% endif %}
 {% endblock %}

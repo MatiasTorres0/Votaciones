@@ -33,6 +33,11 @@ class Encuesta(models.Model):
     fecha_inicio = models.DateTimeField(null=True, blank=True, help_text='Fecha y hora para activar la encuesta automáticamente.')
     fecha_fin = models.DateTimeField(null=True, blank=True, help_text='Fecha y hora para terminar la encuesta automáticamente.')
     descripcion = models.TextField(blank=True)
+    resultados_visibles = models.BooleanField(
+        default=False,
+        verbose_name='Mostrar resultados',
+        help_text='Activa el botón Resultados y permite consultar los resultados de esta encuesta.',
+    )
     objects = EncuestaQuerySet.as_manager()
 
     @property

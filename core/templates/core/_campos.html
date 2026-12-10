@@ -1,6 +1,6 @@
 {{ form.non_field_errors }}
 {% for field in form %}
-    <div class="field{% if field.errors %} field-invalid{% endif %}" data-field="{{ field.name }}">
+    <div class="field{% if field.errors %} field-invalid{% endif %}{% if field.field.widget.input_type == 'checkbox' %} field-checkbox{% endif %}" data-field="{{ field.name }}">
         {% if field.use_fieldset %}
             <fieldset><legend>{{ field.label }}</legend>{{ field }}</fieldset>
         {% else %}

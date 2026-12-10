@@ -120,17 +120,20 @@ class Flujos2026(TestCase):
         self.assertNotContains(self.client.get(reverse('inicio')), self.encuesta.titulo)
 
     def test_panel_api_y_reportes_privados(self):
-        rutas = [
+        rutas_panel = [
             reverse('lista_encuestas'), reverse('comparar_resultados'),
-            reverse('resultados', args=[self.encuesta.pk]), reverse('descargar_resultados', args=[self.encuesta.pk]),
+            reverse('descargar_resultados', args=[self.encuesta.pk]),
         ]
-        for url in rutas:
+        url_resultados = reverse('resultados', args=[self.encuesta.pk])
+        for url in rutas_panel:
             self.assertEqual(self.client.get(url).status_code, 302)
+        self.assertEqual(self.client.get(url_resultados).status_code, 404)
         api = reverse('pregunta-list')
         self.assertEqual(self.client.get(api).status_code, 403)
         self.client.force_login(self.votante)
-        for url in rutas:
+        for url in rutas_panel:
             self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(url_resultados).status_code, 404)
         self.assertEqual(self.client.get(api).status_code, 403)
         self.client.force_login(self.staff)
         self.assertEqual(self.client.get(api).status_code, 200)
@@ -152,17 +155,32 @@ class Flujos2026(TestCase):
             self.client.get(reverse('lista_encuestas'), {'estado': 'PROGRAMADA'}), self.encuesta.titulo
         )
 
+    def test_dashboard_admin_ofrece_resumen_y_acciones_directas(self):
+        self.client.force_login(self.staff)
+        respuesta = self.client.get(reverse('lista_encuestas'))
+        self.assertContains(respuesta, 'class="admin-workspace-bar"')
+        self.assertContains(respuesta, 'core/css/gestion-dashboard-2026.css')
+        self.assertContains(respuesta, 'data-route-progress')
+        self.assertContains(respuesta, 'ui-2026.js')
+        self.assertContains(respuesta, 'Todo tu premio,')
+        self.assertContains(respuesta, 'Accesos rápidos')
+        self.assertContains(respuesta, 'class="dashboard-metric')
+        self.assertContains(respuesta, reverse('editar_encuesta', args=[self.encuesta.pk]))
+        self.assertContains(respuesta, f"{reverse('lista_preguntas', args=[self.encuesta.pk])}?nueva=1#editor-categoria")
+
     def test_crear_encuesta_y_categoria_con_fechas_validadas(self):
         self.client.force_login(self.staff)
         url = reverse('crear_encuesta')
         datos = {
             'titulo': 'Temporada de prueba', 'estado': 'ACTIVA',
             'fecha_inicio': '2099-01-02T13:00', 'fecha_fin': '2099-01-01T14:00',
+            'resultados_visibles': 'on',
         }
         self.assertContains(self.client.post(url, datos), 'El cierre debe ser posterior a la apertura.')
         datos['fecha_fin'] = '2099-01-03T14:00'
         respuesta = self.client.post(url, datos)
         encuesta = Encuesta.objects.get(titulo=datos['titulo'])
+        self.assertTrue(encuesta.resultados_visibles)
         self.assertRedirects(respuesta, reverse('lista_preguntas', args=[encuesta.pk]))
         self.assertContains(self.client.get(reverse('editar_encuesta', args=[encuesta.pk])), datos['fecha_inicio'])
         respuesta = self.client.post(reverse('crear_pregunta', args=[encuesta.pk]), {'pregunta': 'Nueva categoría'})
@@ -310,9 +328,10 @@ class BarraDeAccesoTests(TestCase):
     def test_visitante_llega_al_calendario_tras_ingresar(self):
         respuesta = self.client.get(reverse('portada'))
         self.assertContains(respuesta, 'class="layout nav-bar"')
-        self.assertContains(respuesta, f'{reverse("login")}?next={reverse("regalo")}')
+        self.assertContains(respuesta, f'{reverse("login")}?tipo=espectador&amp;next={reverse("regalo")}')
         self.assertContains(respuesta, '>Votaciones<')
-        self.assertContains(respuesta, '>Ingresar<')
+        self.assertContains(respuesta, '>Login<')
+        self.assertContains(respuesta, '>Login Twitch<')
         self.assertNotContains(respuesta, '>Resultados<')
         self.assertNotContains(respuesta, 'gift-button')
 
@@ -327,7 +346,7 @@ class BarraDeAccesoTests(TestCase):
         self.client.force_login(self.votante)
         respuesta = self.client.get(reverse('portada'))
         self.assertContains(respuesta, f'href="{reverse("regalo")}"')
-        self.assertContains(respuesta, '>Salir<')
+        self.assertContains(respuesta, '>Cerrar sesión<')
         self.assertNotContains(respuesta, f'?next={reverse("regalo")}')
 
     def test_gestion_solo_aparece_para_staff(self):
@@ -336,17 +355,26 @@ class BarraDeAccesoTests(TestCase):
         self.client.force_login(self.votante)
         self.assertNotContains(self.client.get(reverse('portada')), reverse('lista_encuestas'))
 
-    def test_desplegable_de_acceso_solo_ofrece_streamer_y_espectador(self):
+    def test_desplegable_de_acceso_ofrece_login_completo_y_twitch(self):
         respuesta = self.client.get(reverse('login'))
         self.assertContains(respuesta, 'data-dropdown-trigger')
         self.assertContains(respuesta, 'aria-controls="access-options"')
         self.assertContains(respuesta, 'id="access-options"')
-        self.assertContains(respuesta, '>Login Streamer<')
-        self.assertContains(respuesta, '>Login Espectadores<')
+        self.assertContains(respuesta, '>Login<')
+        self.assertContains(respuesta, '>Login Twitch<')
+        self.assertNotContains(respuesta, '>Login Streamer<')
+        self.assertNotContains(respuesta, '>Login Espectadores<')
         self.assertNotContains(respuesta, '>Login Admin<')
         self.assertNotContains(respuesta, 'Acceso administrador')
         self.assertNotContains(respuesta, f'href="{reverse("admin:index")}"')
         self.assertContains(respuesta, 'dropdown-2026.js')
+
+    def test_login_sin_tipo_abre_el_acceso_completo(self):
+        respuesta = self.client.get(reverse('login'))
+        self.assertContains(respuesta, '<h1>Login</h1>')
+        self.assertContains(respuesta, 'name="username"')
+        self.assertContains(respuesta, 'name="password"')
+        self.assertNotContains(respuesta, 'name="twitch"')
 
     def test_cada_tipo_muestra_solo_sus_campos(self):
         espectador = self.client.get(f"{reverse('login')}?tipo=espectador")
@@ -393,6 +421,27 @@ class BarraDeAccesoTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, 'Escribe un usuario de Twitch válido')
         self.assertFalse(User.objects.filter(username__startswith='twitch_').exists())
+
+    def test_resultados_aparece_al_publicarlo(self):
+        encuesta = Encuesta.objects.create(titulo='Resultados publicados')
+        url = reverse('resultados', args=[encuesta.pk])
+        self.assertNotContains(self.client.get(reverse('portada')), url)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+        encuesta.resultados_visibles = True
+        encuesta.save(update_fields=['resultados_visibles'])
+
+        self.assertContains(self.client.get(reverse('portada')), f'href="{url}"')
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, encuesta.titulo)
+
+    def test_staff_puede_previsualizar_resultados_sin_publicarlos(self):
+        encuesta = Encuesta.objects.create(titulo='Resultados privados')
+        self.client.force_login(self.staff)
+        respuesta = self.client.get(reverse('resultados', args=[encuesta.pk]))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, encuesta.titulo)
 
     def test_streamer_entra_con_usuario_y_contrasena(self):
         respuesta = self.client.post(f"{reverse('login')}?tipo=streamer", {

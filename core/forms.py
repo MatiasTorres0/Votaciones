@@ -16,12 +16,13 @@ class EncuestaForm(forms.ModelForm):
 
     class Meta:
         model = Encuesta
-        fields = ['titulo', 'descripcion', 'estado', 'fecha_inicio', 'fecha_fin']
+        fields = ['titulo', 'descripcion', 'estado', 'fecha_inicio', 'fecha_fin', 'resultados_visibles']
         labels = {
             'titulo': 'Título',
             'descripcion': 'Descripción',
             'fecha_inicio': 'Apertura',
             'fecha_fin': 'Cierre',
+            'resultados_visibles': 'Publicar resultados en el menú',
         }
         widgets = {
             'titulo': forms.TextInput(attrs={'placeholder': 'Ej. Premios de la comunidad 2026'}),

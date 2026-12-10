@@ -3,9 +3,14 @@
 {% block content %}
 <a class="back-link" href="{% url 'lista_preguntas' pregunta.encuesta_id %}?categoria={{ pregunta.pk }}#editor-categoria"><span aria-hidden="true">←</span> Volver a la categoría</a>
 <section class="workspace">
-    <header class="page-heading split">
-        <div><p class="kicker">{{ pregunta }}</p><h1>Multimedia</h1><p>Agrega recursos y asócialos a las opciones de esta categoría.</p></div>
+    <header class="media-library-heading">
+        <div>
+            <p class="kicker">{{ pregunta }}</p>
+            <h1>Biblioteca multimedia</h1>
+            <p>Organiza imágenes y videos antes de asociarlos a cada opción.</p>
+        </div>
         <div class="actions">
+            <div class="media-library-count"><strong>{{ medias|length }}</strong><span>recursos</span></div>
             <a class="button button-primary" href="{% url 'crear_media' pregunta.pk %}"><span aria-hidden="true">＋</span> Agregar multimedia</a>
         </div>
     </header>
@@ -20,7 +25,11 @@
             {% endfor %}
         </div>
     {% else %}
-        <div class="empty card"><span class="category-icon" aria-hidden="true">✦</span><div><h2>Todavía no hay multimedia</h2><p>Sube una imagen o un video, o agrega un enlace de YouTube.</p></div></div>
+        <div class="empty card">
+            <span class="category-icon" aria-hidden="true">✦</span>
+            <div><h2>Todavía no hay multimedia</h2><p>Sube una imagen o un video, o agrega un enlace de YouTube.</p></div>
+            <a class="button button-primary" href="{% url 'crear_media' pregunta.pk %}">Agregar el primero</a>
+        </div>
     {% endif %}
 </section>
 {% endblock %}

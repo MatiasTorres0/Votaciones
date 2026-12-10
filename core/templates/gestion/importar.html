@@ -4,15 +4,20 @@
 {% block content %}
 <a class="back-link" href="{% url 'lista_preguntas' encuesta.pk %}"><span aria-hidden="true">←</span> Volver al editor</a>
 <section class="manager import-workspace">
-    <header class="manager-heading">
+    <header class="manager-heading import-heading">
         <div>
             <p class="kicker">{{ encuesta }}</p>
             <h1>Importar preguntas</h1>
             <p>Carga de una vez las categorías y sus opciones de voto.</p>
         </div>
+        <ol class="import-flow" aria-label="Flujo de importación">
+            <li aria-current="step"><b>1</b> Cargar</li>
+            <li{% if preguntas %} aria-current="step"{% endif %}><b>2</b> Revisar</li>
+            <li><b>3</b> Confirmar</li>
+        </ol>
     </header>
     <div class="import-layout">
-        <form id="form-importar" class="card site-form" action="#vista-previa" method="post" enctype="multipart/form-data">
+        <form id="form-importar" class="card site-form import-form-card" action="#vista-previa" method="post" enctype="multipart/form-data" data-admin-form>
             {% csrf_token %}
             {% include 'core/_campos.html' %}
             {% if revision %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}

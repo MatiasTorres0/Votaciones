@@ -2,7 +2,11 @@
 {% load l10n %}
 {% block title %}Resultados · Awards 2026{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'lista_preguntas' encuesta.pk %}"><span aria-hidden="true">←</span> Editor de la encuesta</a>
+{% if request.user.is_staff %}
+    <a class="back-link" href="{% url 'lista_preguntas' encuesta.pk %}"><span aria-hidden="true">←</span> Editor de la encuesta</a>
+{% else %}
+    <a class="back-link" href="{% url 'portada' %}"><span aria-hidden="true">←</span> Volver al inicio</a>
+{% endif %}
 <section class="manager results-report">
     <header class="manager-heading results-heading">
         <div>
@@ -10,10 +14,12 @@
             <h1>Resultados</h1>
             {% include 'core/_estado.html' %}
         </div>
-        <div class="actions">
-            <a class="button button-outline" href="{% url 'comparar_resultados' %}?encuesta={{ encuesta.pk }}">Comparar Excel</a>
-            <a class="button button-primary" href="{% url 'descargar_resultados' encuesta.pk %}">Descargar Excel <span aria-hidden="true">↓</span></a>
-        </div>
+        {% if request.user.is_staff %}
+            <div class="actions">
+                <a class="button button-outline" href="{% url 'comparar_resultados' %}?encuesta={{ encuesta.pk }}">Comparar Excel</a>
+                <a class="button button-primary" href="{% url 'descargar_resultados' encuesta.pk %}">Descargar Excel <span aria-hidden="true">↓</span></a>
+            </div>
+        {% endif %}
     </header>
 
     <dl class="results-summary" aria-label="Resumen de la encuesta">
@@ -88,15 +94,21 @@
                 {% else %}
                     <div class="result-category-empty">
                         <p>Esta categoría todavía no tiene opciones.</p>
-                        <a class="text-link" href="{% url 'lista_preguntas' encuesta.pk %}?categoria={{ grupo.pregunta.pk }}#editor-categoria">Editar categoría</a>
+                        {% if request.user.is_staff %}
+                            <a class="text-link" href="{% url 'lista_preguntas' encuesta.pk %}?categoria={{ grupo.pregunta.pk }}#editor-categoria">Editar categoría</a>
+                        {% endif %}
                     </div>
                 {% endif %}
             </article>
         {% empty %}
             <div class="card results-empty">
                 <h2>Todavía no hay resultados</h2>
-                <p>Agrega categorías y opciones a esta encuesta para empezar la votación.</p>
-                <a class="button button-primary" href="{% url 'lista_preguntas' encuesta.pk %}">Abrir editor</a>
+                {% if request.user.is_staff %}
+                    <p>Agrega categorías y opciones a esta encuesta para empezar la votación.</p>
+                    <a class="button button-primary" href="{% url 'lista_preguntas' encuesta.pk %}">Abrir editor</a>
+                {% else %}
+                    <p>Los resultados aparecerán cuando la organización publique esta encuesta.</p>
+                {% endif %}
             </div>
         {% endfor %}
     </div>

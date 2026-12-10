@@ -1,4 +1,5 @@
 import io
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -30,7 +31,7 @@ from .serializers import OpcionSerializer, PreguntaSerializer
 from .utils import media_byte_range, media_chunks
 
 FORM_METHODS = ['GET', 'POST']
-ACCESOS = {'streamer': 'Login Streamer', 'espectador': 'Login Espectadores'}
+ACCESOS = {'streamer': 'Login', 'espectador': 'Login Twitch'}
 
 
 def votos_de(user):
@@ -90,7 +91,7 @@ def acceso(request):
 
     tipo = request.POST.get('tipo') or request.GET.get('tipo')
     if tipo not in ACCESOS:
-        tipo = 'espectador'
+        tipo = 'streamer'
     destino = request.POST.get('next') or request.GET.get('next') or ''
     contexto = {
         'tipo': tipo,
@@ -185,6 +186,12 @@ def lista_encuestas(request):
     grupos = {estado: [] for estado in ('ACTIVA', 'PROGRAMADA', 'TERMINADA')}
     for encuesta in encuestas:
         grupos.get(encuesta.estado_actual, grupos['TERMINADA']).append(encuesta)
+    total_votos = sum(encuesta.total_votos for encuesta in encuestas)
+    total_categorias = sum(encuesta.total_preguntas for encuesta in encuestas)
+    resultados_publicos = sum(bool(encuesta.resultados_visibles) for encuesta in encuestas)
+    votos_recientes = Formulario.objects.filter(
+        fecha_votacion__gte=timezone.now() - timedelta(days=7),
+    ).count()
     if filtro in grupos:
         encuestas = grupos[filtro]
     else:
@@ -195,6 +202,10 @@ def lista_encuestas(request):
         'encuestas': encuestas, 'filtro': filtro, 'busqueda': busqueda,
         'total_encuestas': sum(len(grupo) for grupo in grupos.values()),
         'activas': len(grupos['ACTIVA']), 'programadas': len(grupos['PROGRAMADA']), 'cerradas': len(grupos['TERMINADA']),
+        'total_votos': total_votos, 'total_categorias': total_categorias, 'votos_recientes': votos_recientes,
+        'resultados_publicos': resultados_publicos,
+        'encuesta_activa': grupos['ACTIVA'][0] if grupos['ACTIVA'] else None,
+        'encuesta_programada': grupos['PROGRAMADA'][0] if grupos['PROGRAMADA'] else None,
     })
 
 
@@ -462,10 +473,12 @@ def eliminar_media(request, media_id):
     return _eliminar(request, media, 'pieza multimedia', regreso, 'Se quitará el recurso de todas sus opciones asociadas.')
 
 
-@staff_required
+@never_cache
 @require_safe
 def resultados(request, encuesta_id):
     encuesta = get_object_or_404(Encuesta, pk=encuesta_id)
+    if not encuesta.resultados_visibles and not request.user.is_staff:
+        raise Http404
     grupos = resultados_encuesta(encuesta)
     for grupo in grupos:
         filas = grupo['resultados']
