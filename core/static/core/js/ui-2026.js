@@ -4,6 +4,22 @@
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let submitting = false;
 
+    const revealItems = [...document.querySelectorAll("[data-reveal]")];
+    if (revealItems.length) {
+        if (reducedMotion.matches || !("IntersectionObserver" in window)) {
+            revealItems.forEach(item => item.classList.add("is-revealed"));
+        } else {
+            const revealObserver = new IntersectionObserver((entries, observer) => {
+                for (const entry of entries) {
+                    if (!entry.isIntersecting) continue;
+                    entry.target.classList.add("is-revealed");
+                    observer.unobserve(entry.target);
+                }
+            }, {rootMargin: "0px 0px -7% 0px", threshold: .08});
+            revealItems.forEach(item => revealObserver.observe(item));
+        }
+    }
+
     const resetNavigation = () => {
         document.body.classList.remove("is-navigating");
         document.body.removeAttribute("aria-busy");

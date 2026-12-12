@@ -4,7 +4,7 @@
 {% block content %}
 <a class="back-link" href="{% url 'lista_preguntas' encuesta.pk %}"><span aria-hidden="true">←</span> Volver al editor</a>
 <section class="manager import-workspace">
-    <header class="manager-heading import-heading">
+    <header class="manager-heading import-heading" data-reveal>
         <div>
             <p class="kicker">{{ encuesta }}</p>
             <h1>Importar preguntas</h1>
@@ -16,8 +16,8 @@
             <li><b>3</b> Confirmar</li>
         </ol>
     </header>
-    <div class="import-layout">
-        <form id="form-importar" class="card site-form import-form-card" action="#vista-previa" method="post" enctype="multipart/form-data" data-admin-form>
+    <div class="import-layout" data-reveal-group>
+        <form id="form-importar" class="card site-form import-form-card" action="#vista-previa" method="post" enctype="multipart/form-data" data-admin-form data-reveal>
             {% csrf_token %}
             {% include 'core/_campos.html' %}
             {% if revision %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
@@ -27,7 +27,7 @@
                 </button>
             </div>
         </form>
-        <aside class="card import-example" aria-labelledby="titulo-formato">
+        <aside class="card import-example" aria-labelledby="titulo-formato" data-reveal>
             <h2 id="titulo-formato">Formato del TXT</h2>
             <p>Escribe una pregunta por línea y cada opción en una línea que comience con un guion. Incluye al menos dos opciones por pregunta.</p>
             <pre>¿Quién merece el premio del público?
@@ -50,9 +50,9 @@
                 </div>
                 <button class="button button-primary" type="submit" form="form-importar" name="accion" value="confirmar">Confirmar importación <span aria-hidden="true">→</span></button>
             </header>
-            <div class="import-preview-grid">
+            <div class="import-preview-grid" data-reveal-group>
                 {% for pregunta in preguntas %}
-                    <article class="card">
+                    <article class="card" data-reveal>
                         <h3>{{ pregunta.texto }}</h3>
                         <ul>
                             {% for opcion in pregunta.opciones %}<li>{{ opcion }}</li>{% endfor %}

@@ -68,11 +68,13 @@ def mostrar_adviento(request, evento, own):
             "intento": attempt, "jugable": elapsed and inscritos and abierto and attempt is None,
         })
     siguiente = next((day["fecha"] for day in days if not day["desbloqueado"]), None)
+    dia_hoy = next((day for day in days if day["es_hoy"]), None)
     totals = {
         row["estado"]: row["total"] for row in own.values("estado").annotate(total=Sum("puntos"))
     }
     return render(request, "competencia_arcade/adviento.html", {
         "evento": evento, "dias": days, "inscrito": inscritos, "abierto": abierto,
+        "dia_hoy": dia_hoy,
         "siguiente": siguiente, "total_dias": len(ORDEN), "liberados": sum(day["desbloqueado"] for day in days),
         "zona_horaria": zona.key,
         "confirmados": totals.get(Intento.Estado.APROBADO) or 0,

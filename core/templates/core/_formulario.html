@@ -8,8 +8,8 @@
         </div>
         <span class="form-step-chip" aria-hidden="true"><b>1</b> Datos</span>
     </header>
-    <div class="admin-form-layout">
-        <form class="card site-form admin-form-card" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %} data-admin-form>
+    <div class="admin-form-layout" data-reveal-group>
+        <form class="card site-form admin-form-card" method="post"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %} data-admin-form data-reveal>
             {% csrf_token %}
             <div class="admin-form-fields">{% include 'core/_campos.html' %}</div>
             <div class="actions form-actions admin-form-actions">
@@ -17,7 +17,7 @@
                 <button class="button button-primary" type="submit">{{ guardar }} <span aria-hidden="true">→</span></button>
             </div>
         </form>
-        <aside class="card admin-form-guide" aria-labelledby="guia-formulario">
+        <aside class="card admin-form-guide" aria-labelledby="guia-formulario" data-reveal>
             <span class="admin-form-guide-icon" aria-hidden="true">✦</span>
             <div>
                 <p class="kicker">Flujo guiado</p>

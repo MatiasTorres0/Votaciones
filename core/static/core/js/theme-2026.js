@@ -1,6 +1,8 @@
 (() => {
     const root = document.documentElement;
     const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!reducedMotion.matches) root.classList.add('motion-ready');
     let control;
 
     function storedTheme() {
@@ -18,7 +20,7 @@
         const dark = preference === 'dark' || (preference === 'auto' && systemTheme.matches);
         root.dataset.theme = dark ? 'dark' : 'light';
         document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
-            meta.content = dark ? '#171220' : '#fffdf8';
+            meta.content = dark ? '#0d0711' : '#fff7fe';
         });
         if (control) {
             control.setAttribute('aria-pressed', String(dark));

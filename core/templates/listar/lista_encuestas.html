@@ -57,26 +57,26 @@
         </aside>
     </header>
 
-    <section class="dashboard-metrics" aria-label="Resumen del panel">
-        <article class="dashboard-metric metric-primary">
+    <section class="dashboard-metrics" aria-label="Resumen del panel" data-reveal-group>
+        <article class="dashboard-metric metric-primary" data-reveal>
             <span class="metric-icon" aria-hidden="true">▦</span>
             <div><span>Encuestas</span><strong>{{ total_encuestas }}</strong><small>{{ resultados_publicos }} con resultados públicos</small></div>
         </article>
-        <article class="dashboard-metric">
+        <article class="dashboard-metric" data-reveal>
             <span class="metric-icon" aria-hidden="true">✓</span>
             <div><span>Votos recibidos</span><strong>{{ total_votos }}</strong><small>{{ votos_recientes }} en los últimos 7 días</small></div>
         </article>
-        <article class="dashboard-metric">
+        <article class="dashboard-metric" data-reveal>
             <span class="metric-icon" aria-hidden="true">◇</span>
             <div><span>Categorías</span><strong>{{ total_categorias }}</strong><small>en todas las encuestas</small></div>
         </article>
-        <article class="dashboard-metric">
+        <article class="dashboard-metric" data-reveal>
             <span class="metric-icon" aria-hidden="true">◷</span>
             <div><span>Programadas</span><strong>{{ programadas }}</strong><small>{{ activas }} abiertas · {{ cerradas }} cerradas</small></div>
         </article>
     </section>
 
-    <section class="dashboard-shortcuts" aria-labelledby="accesos-rapidos">
+    <section class="dashboard-shortcuts" aria-labelledby="accesos-rapidos" data-reveal>
         <div>
             <h2 id="accesos-rapidos">Accesos rápidos</h2>
             <p>Las tareas que más vas a usar, a un clic.</p>
@@ -90,7 +90,7 @@
     </section>
 
     <section class="dashboard-catalog" aria-labelledby="titulo-encuestas">
-        <header class="dashboard-catalog-heading">
+        <header class="dashboard-catalog-heading" data-reveal>
             <div>
                 <p class="kicker">Biblioteca</p>
                 <h2 id="titulo-encuestas">Tus encuestas</h2>
@@ -106,7 +106,7 @@
             </form>
         </header>
 
-        <nav class="manager-states" aria-label="Filtrar por estado">
+        <nav class="manager-states" aria-label="Filtrar por estado" data-reveal>
             <a class="state-filter" href="{% url 'lista_encuestas' %}{% querystring estado=None %}"{% if not filtro %} aria-current="true"{% endif %}>
                 <span>Todas</span><strong>{{ total_encuestas }}</strong>
             </a>
@@ -121,9 +121,9 @@
             </a>
         </nav>
 
-        <div class="survey-catalog">
+        <div class="survey-catalog" data-reveal-group>
             {% for encuesta in encuestas %}
-                <article class="card survey-tile dashboard-survey-card" aria-labelledby="encuesta-{{ encuesta.pk }}">
+                <article class="card survey-tile dashboard-survey-card" aria-labelledby="encuesta-{{ encuesta.pk }}" data-reveal>
                     <header class="dashboard-survey-heading">
                         {% include 'core/_estado.html' %}
                         {% if encuesta.resultados_visibles %}
@@ -184,7 +184,7 @@
                     </footer>
                 </article>
             {% empty %}
-                <div class="dashboard-empty">
+                <div class="dashboard-empty" data-reveal>
                     <span class="dashboard-empty-mark" aria-hidden="true">✦</span>
                     <div>
                         <p class="kicker">Primer paso</p>

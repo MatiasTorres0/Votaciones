@@ -4,26 +4,26 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#fffdf8" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#171220" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#fff7fe" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0d0711" media="(prefers-color-scheme: dark)">
     <title>{% block title %}Awards 2026{% endblock %}</title>
     <link rel="icon" href="{% static 'core/img/awards-2026-icon.png' %}" type="image/png">
-    <script src="{% static 'core/js/theme-2026.js' %}"></script>
-    <link rel="stylesheet" href="{% static 'core/css/awards-2026.css' %}?v=20261210-ui">
+    <script src="{% static 'core/js/theme-2026.js' %}?v=20261211-carousel"></script>
+    <link rel="stylesheet" href="{% static 'core/css/awards-2026.css' %}?v=20261211-carousel">
     {% block extra_head %}{% endblock %}
     <script src="{% static 'core/js/awards-2026.js' %}" defer></script>
     <script src="{% static 'core/js/nav-2026.js' %}" defer></script>
     <script src="{% static 'core/js/dropdown-2026.js' %}" defer></script>
-    <script src="{% static 'core/js/ui-2026.js' %}" defer></script>
+    <script src="{% static 'core/js/ui-2026.js' %}?v=20261211-carousel" defer></script>
 </head>
 <body>
     <div class="route-progress" aria-hidden="true" data-route-progress></div>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
     <header class="site-header">
         <div class="layout nav-bar">
-            <a class="brand" href="{% url 'portada' %}" aria-label="Awards 2026, portada">
+            <a class="brand" href="{% url 'portada' %}" aria-label="Glich Awards 2026, portada">
                 <span class="brand-mark" aria-hidden="true">✦</span>
-                <span>Awards <b>2026</b></span>
+                <span>Glich <b>Awards</b></span>
             </a>
             <nav class="nav-links" aria-label="Navegación principal">
                 <a class="nav-link" href="{% url 'portada' %}#categorias">Votaciones</a>
@@ -151,7 +151,7 @@
             <div class="footer-brand">
                 <a class="brand" href="{% url 'portada' %}" aria-label="Awards 2026, portada">
                     <span class="brand-mark" aria-hidden="true">✦</span>
-                    <span>Awards <b>2026</b></span>
+                    <span> Glich Awards <b>2026</b></span>
                 </a>
                 <p>Premios de la comunidad. Vota por tus favoritos y celebra con nosotros.</p>
             </div>
@@ -206,7 +206,7 @@
             </section>
         </div>
         <div class="layout footer-bottom">
-            <p>© {% now "Y" %} Awards 2026. Todos los derechos reservados.</p>
+            <p>© {% now "Y" %} Glich Awards 2026. Todos los derechos reservados.</p>
             <a class="footer-top" href="#contenido">Volver arriba <span aria-hidden="true">↑</span></a>
         </div>
     </footer>

@@ -1,59 +1,118 @@
 {% extends "competencia_arcade/base.html" %}{% load static %}
 {% block title %}Calendario de Adviento · {{ evento.nombre }}{% endblock %}
 {% block marker %}Calendario de Adviento{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static 'competencia_arcade/adviento.css' %}">
-<script src="{% static 'competencia_arcade/zona-horaria.js' %}" defer></script>{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{% static 'competencia_arcade/adviento-3d-2026.css' %}?v=7">
+<script src="{% static 'competencia_arcade/vendor/three.min.js' %}" defer></script>
+<script src="{% static 'competencia_arcade/vendor/GLTFLoader.js' %}" defer></script>
+<script src="{% static 'competencia_arcade/adviento-3d-2026.js' %}?v=7" defer></script>
+<script src="{% static 'competencia_arcade/zona-horaria.js' %}" defer></script>
+{% endblock %}
 {% block mainattrs %} class="adviento-view"{% endblock %}
 {% block main %}
-<div class="page-heading calendar-title">
-  <div>
-    <p class="label">{{ evento.nombre }}</p>
-    <h1>Calendario de Adviento</h1>
-    <p class="intro">{{ total_dias }} días, {{ total_dias }} juegos. Una casilla nueva cada medianoche en tu horario local.</p>
-  </div>
-  <a class="text-link" href="{% url 'competencia_arcade:premiacion' evento.slug %}">Ver premiación <span aria-hidden="true">→</span></a>
-</div>
-<dl class="score-strip" aria-label="Mi puntaje">
-  <div><dt>Puntos confirmados</dt><dd>{{ confirmados }}</dd></div>
-  <div><dt>Puntos en revisión</dt><dd>{{ provisionales }}</dd></div>
-</dl>
-<div class="calendar-note">
-  {% if not abierto %}<p>La competencia cerró. Ya no se pueden abrir partidas.</p>
-  {% elif not inscrito %}<p>Participa con un voto válido para activar tu calendario. Después no hace falta volver a votar cada día.</p>
-  {% else %}<p>Tienes un intento por juego. Si saltas un día, puedes jugarlo después, mientras el evento siga abierto.</p>{% endif %}
-  {% if abierto and siguiente %}<p class="next-date">Próximo desbloqueo: <time datetime="{{ siguiente|date:'Y-m-d' }}">{{ siguiente|date:"d/m" }}</time> a las 00:00 de tu hora local.</p>{% endif %}
-  {% if inscrito %}
-  <p class="tz-note">Horario local aplicado: <strong>{{ zona_horaria }}</strong>. Si cambias de zona, tus casillas se recalculan automáticamente.</p>
-  <form data-zona-form data-zona-actual="{{ zona_horaria }}" action="{% url 'competencia_arcade:zona_horaria' evento.slug %}" method="post" hidden>
-    {% csrf_token %}
-  </form>
-  {% endif %}
-</div>
-<section aria-labelledby="dias-del-calendario">
-  <div class="section-heading"><h2 id="dias-del-calendario">Las {{ total_dias }} casillas</h2><span class="label">{{ liberados }} de {{ total_dias }} abiertas</span></div>
-  <ol class="calendar-grid" role="list">
-  {% for dia in dias %}
-    <li class="calendar-door{% if dia.es_final %} final-door{% endif %}{% if dia.es_hoy and abierto %} today{% endif %}{% if not dia.desbloqueado %} locked{% endif %}"{% if dia.es_hoy and abierto %} aria-current="date"{% endif %}>
-      <div class="door-top">
-        <span class="day-num" aria-label="Día {{ dia.numero }}">{{ dia.numero|stringformat:"02d" }}</span>
-        <time datetime="{{ dia.fecha|date:'Y-m-d' }}">{{ dia.fecha|date:"d/m" }}</time>
-      </div>
-      {% if dia.desbloqueado %}
-        <h3>{{ dia.titulo }}</h3>
-        {% if dia.jugable %}
-          <form method="post" action="{% url 'competencia_arcade:empezar_dia' evento.slug dia.numero %}">
-            {% csrf_token %}<button type="submit">Empezar <span class="sr-only">{{ dia.titulo }}</span></button>
-          </form>
-        {% elif dia.intento %}
-          <p>{{ dia.intento.get_estado_display }}{% if dia.intento.puntos != None %} · {{ dia.intento.puntos }} pts{% endif %}</p>
-        {% elif not abierto %}<p>Evento cerrado</p>
-        {% else %}<p>Requiere inscripción</p>{% endif %}
-      {% else %}
-        <span class="door-lock" aria-hidden="true"><svg viewBox="0 0 28 28"><rect x="6" y="12" width="16" height="12" rx="1"/><path d="M9 12V8a5 5 0 0 1 10 0v4M14 17v3"/></svg></span>
-        <p>{% if dia.es_final %}Gran final{% else %}Cerrada{% endif %}</p>
-      {% endif %}
-    </li>
-  {% endfor %}
-  </ol>
+<section class="advent-3d-shell">
+    <header class="advent-3d-header">
+        <div class="advent-3d-title">
+            <p class="label">{{ evento.nombre }}</p>
+            <h1>Casita de Jengibre 3D</h1>
+            <p>Abre una puerta por día, gira la casa y descubre el contenido que la organización vaya publicando.</p>
+        </div>
+        <div class="advent-badges" aria-label="Resumen de participación">
+            <span class="advent-badge is-points">Puntos confirmados <strong>{{ confirmados }}</strong></span>
+            <span class="advent-badge">En revisión <strong>{{ provisionales }}</strong></span>
+            <span class="advent-badge is-progress" id="progressBadge">{{ liberados }} / {{ total_dias }} abiertas</span>
+        </div>
+    </header>
+
+    <div class="advent-3d-controls" aria-label="Controles de la casa 3D">
+        <div class="advent-control-group">
+            <button type="button" data-advent-pan aria-pressed="false">Modo cámara: rotar</button>
+            <button type="button" data-advent-reset>Centrar vista</button>
+            <button type="button" data-advent-numbers>Ocultar números</button>
+        </div>
+        <div class="advent-control-group">
+            {% if dia_hoy %}<a href="#dia-{{ dia_hoy.numero }}" data-advent-today-link>Ir al día de hoy</a>{% endif %}
+            <a href="{% url 'competencia_arcade:premiacion' evento.slug %}">Ver premiación</a>
+        </div>
+    </div>
+
+    <main id="houseStage" class="advent-stage-3d" tabindex="0"
+          data-today="{% if dia_hoy %}{{ dia_hoy.numero }}{% else %}0{% endif %}"
+          data-house-url="{% static 'competencia_arcade/models/house.glb' %}"
+          aria-label="Casa de jengibre 3D interactiva del calendario de Adviento">
+        <canvas id="canvas3d" aria-label="Escena 3D de la casa de jengibre"></canvas>
+        <p class="advent-scene-loading" data-advent-loading>Cargando la casita de jengibre…</p>
+        <span class="advent-hover-tip" data-advent-hover hidden>Día 1</span>
+        <div class="advent-zoom-controls">
+            <button type="button" data-advent-zoom-in aria-label="Acercar la casa">+</button>
+            <button type="button" data-advent-zoom-out aria-label="Alejar la casa">−</button>
+        </div>
+        <div class="advent-stage-note">
+            <span>Arrastra para girar</span>
+            <span>Rueda o ± para acercar</span>
+        </div>
+    </main>
+
+    <p class="advent-state-note">
+        {% if not abierto %}
+            La competencia está cerrada. Puedes consultar el calendario, pero no abrir partidas nuevas.
+        {% elif not inscrito %}
+            Participa con un voto válido para activar tus puertas. Las posiciones ya están preparadas en la casa.
+        {% else %}
+            Horario local aplicado: <strong>{{ zona_horaria }}</strong>. Las puertas bloqueadas se mostrarán como contenido por confirmar.
+        {% endif %}
+    </p>
+
+    <details class="advent-door-list" data-advent-list>
+        <summary>Ver puertas en lista <span>{{ liberados }} disponibles</span></summary>
+        <ol class="advent-door-grid">
+            {% for dia in dias %}
+                <li id="dia-{{ dia.numero }}" class="advent-door-card{% if dia.es_hoy and abierto %} is-today{% endif %}{% if not dia.desbloqueado %} is-locked{% endif %}"
+                    data-advent-day="{{ dia.numero }}"
+                    data-advent-unlocked="{% if dia.desbloqueado %}true{% else %}false{% endif %}"
+                    data-advent-playable="{% if dia.jugable %}true{% else %}false{% endif %}"
+                    data-advent-title="{% if dia.titulo %}{{ dia.titulo }}{% else %}Contenido por confirmar{% endif %}"
+                    data-advent-date="{{ dia.fecha|date:'j M Y' }}"
+                    data-advent-status="{% if dia.es_hoy and abierto %}Disponible hoy{% elif dia.desbloqueado %}Disponible{% else %}Se abre a las 00:00{% endif %}"
+                    {% if dia.jugable %}data-advent-form="door-form-{{ dia.numero }}"{% endif %}>
+                    <div><span class="advent-door-number">{{ dia.numero|stringformat:"02d" }}</span><time datetime="{{ dia.fecha|date:'Y-m-d' }}">{{ dia.fecha|date:"j M" }}</time></div>
+                    <strong>{% if dia.titulo %}{{ dia.titulo }}{% else %}Contenido por confirmar{% endif %}</strong>
+                    {% if dia.jugable %}
+                        <form id="door-form-{{ dia.numero }}" method="post" action="{% url 'competencia_arcade:empezar_dia' evento.slug dia.numero %}" data-door-form>
+                            {% csrf_token %}
+                            <button type="submit">Abrir puerta <span class="sr-only">del día {{ dia.numero }}</span></button>
+                        </form>
+                    {% elif dia.intento %}
+                        <p>{{ dia.intento.get_estado_display }}{% if dia.intento.puntos != None %} · {{ dia.intento.puntos }} pts{% endif %}</p>
+                    {% else %}
+                        <p>{% if not abierto %}Evento cerrado{% elif not inscrito %}Requiere inscripción{% else %}Se abre el {{ dia.fecha|date:"j M" }}{% endif %}</p>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ol>
+    </details>
+
+    {% if inscrito %}
+        <form data-zona-form data-zona-actual="{{ zona_horaria }}" action="{% url 'competencia_arcade:zona_horaria' evento.slug %}" method="post" hidden>
+            {% csrf_token %}
+        </form>
+    {% endif %}
 </section>
+
+<dialog class="advent-door-dialog" data-advent-door-dialog aria-labelledby="advent-modal-title">
+    <button class="advent-dialog-close" type="button" data-modal-close aria-label="Cerrar ventana">×</button>
+    <span class="advent-dialog-day" data-modal-day>01</span>
+    <p class="label" data-modal-status>Disponible</p>
+    <h2 id="advent-modal-title" data-modal-title>Juego del día</h2>
+    <p class="advent-dialog-date" data-modal-date></p>
+    <p class="advent-dialog-note">El contenido y los premios definitivos aparecerán aquí cuando estén publicados.</p>
+    <div class="advent-dialog-actions">
+        <button type="button" class="advent-dialog-primary" data-modal-submit hidden>Abrir juego</button>
+        <button type="button" class="advent-dialog-secondary" data-modal-later>Volver a la casa</button>
+    </div>
+</dialog>
+
+<noscript>
+    <p class="adviento-noscript">La vista 3D necesita JavaScript. La lista de puertas sigue disponible en la página.</p>
+</noscript>
 {% endblock %}

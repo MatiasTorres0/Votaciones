@@ -1,31 +1,104 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Awards 2026 · Votación de la comunidad{% endblock %}
+{% block extra_head %}
+    <script src="{% static 'core/js/carousel-2026.js' %}" defer></script>
+{% endblock %}
 {% block content %}
-<section class="hero" aria-labelledby="bienvenida">
-    <div class="hero-content">
-        <p class="kicker"><span aria-hidden="true">✦</span> Premios de la comunidad</p>
-        <h1 id="bienvenida">Tu voto hace<br><em>historia.</em></h1>
-        {% if completadas %}
-            <p class="hero-description">Ya votaste en todas las categorías abiertas.</p>
-            <a class="button button-primary" href="#categorias">Revisar mis votos <span aria-hidden="true">↓</span></a>
-        {% elif encuestas %}
-            <p class="hero-description">Elige a tus favoritos en los premios de la comunidad.</p>
-            <a class="button button-primary" href="#categorias">Ver categorías <span aria-hidden="true">↓</span></a>
-        {% elif proxima %}
-            <p class="hero-description">Ya está programada la próxima votación de la comunidad.</p>
-            <a class="button button-primary" href="#categorias">Ver fecha de apertura <span aria-hidden="true">↓</span></a>
-        {% else %}
-            <p class="hero-description">En este momento no hay una votación abierta.</p>
-        {% endif %}
+<section class="hero-carousel" data-carousel data-autoplay="7000" aria-roledescription="carrusel"
+         aria-label="Presentación de los premios" tabindex="0">
+    <div class="hero-slides">
+        <article class="hero-slide hero-slide-welcome is-active" data-carousel-slide aria-roledescription="diapositiva"
+                 aria-label="1 de 3: Tu voto hace historia">
+            <div class="hero-slide-media" aria-hidden="true">
+                <img src="{% static 'core/img/awards-2026.webp' %}" width="1300" height="867" alt="" fetchpriority="high">
+            </div>
+            <div class="hero-slide-inner">
+                <div class="hero-slide-content">
+                    <p class="kicker"><span aria-hidden="true">✦</span> Premios de la comunidad</p>
+                    <h1 id="bienvenida">Tu voto hace<br><em>historia.</em></h1>
+                    {% if completadas %}
+                        <p class="hero-description">Ya votaste en todas las categorías abiertas.</p>
+                        <a class="button button-primary" href="#categorias">Revisar mis votos <span aria-hidden="true">↓</span></a>
+                    {% elif encuestas %}
+                        <p class="hero-description">Elige a tus favoritos y ayuda a decidir quién se lleva el reconocimiento.</p>
+                        <a class="button button-primary" href="#categorias">Comenzar a votar <span aria-hidden="true">↓</span></a>
+                    {% elif proxima %}
+                        <p class="hero-description">La próxima votación de la comunidad ya tiene fecha.</p>
+                        <a class="button button-primary" href="#categorias">Ver fecha de apertura <span aria-hidden="true">↓</span></a>
+                    {% else %}
+                        <p class="hero-description">En este momento no hay una votación abierta.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </article>
+
+        <article class="hero-slide hero-slide-community" data-carousel-slide aria-roledescription="diapositiva"
+                 aria-label="2 de 3: Tu comunidad en primera fila" aria-hidden="true" inert>
+            <div class="hero-slide-glow" aria-hidden="true"></div>
+            <div class="hero-slide-inner">
+                <div class="hero-slide-content">
+                    <p class="kicker"><span aria-hidden="true">◇</span> Comunidad</p>
+                    <h1>Tu comunidad,<br><em>en primera fila.</em></h1>
+                    {% if encuestas %}
+                        <p class="hero-description">{{ total_preguntas }} categoría{{ total_preguntas|pluralize:"s" }} abierta{{ total_preguntas|pluralize:"s" }} para elegir a tus favoritos.</p>
+                    {% else %}
+                        <p class="hero-description">Cada voto cuenta. Las nuevas categorías aparecerán aquí cuando abra la próxima votación.</p>
+                    {% endif %}
+                    <div class="hero-slide-actions">
+                        <a class="button button-primary" href="#categorias">Explorar categorías <span aria-hidden="true">→</span></a>
+                        {% if request.user.is_authenticated %}
+                            <a class="button button-outline" href="{% url 'regalo' %}">Abrir calendario</a>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="hero-live-panel" aria-hidden="true">
+                    <span class="hero-live-dot"></span>
+                    <strong>{% if encuestas %}Votación en vivo{% else %}Próxima edición{% endif %}</strong>
+                    <span>{{ total_preguntas|default:"0" }} categorías</span>
+                </div>
+            </div>
+        </article>
+
+        <article class="hero-slide hero-slide-celebrate" data-carousel-slide aria-roledescription="diapositiva"
+                 aria-label="3 de 3: Vota, celebra y vuelve" aria-hidden="true" inert>
+            <div class="hero-slide-glow" aria-hidden="true"></div>
+            <div class="hero-slide-inner">
+                <div class="hero-slide-content">
+                    <p class="kicker"><span aria-hidden="true">✦</span> Participa</p>
+                    <h1>Vota. Celebra.<br><em>Vuelve por más.</em></h1>
+                    <p class="hero-description">Completa tus categorías y descubre los regalos y sorpresas del calendario de Adviento.</p>
+                    <div class="hero-slide-actions">
+                        <a class="button button-primary" href="#categorias">Ir a votaciones <span aria-hidden="true">↓</span></a>
+                        {% if request.user.is_authenticated %}
+                            <a class="button button-outline" href="{% url 'regalo' %}">Ver calendario</a>
+                        {% else %}
+                            <a class="button button-outline" href="{% url 'login' %}?tipo=espectador&amp;next={% url 'regalo' %}">Calendario de Adviento</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </article>
     </div>
-    <div class="hero-photo">
-        <img src="{% static 'core/img/trofeo-dorado-2026.webp' %}" width="1150" height="1500" alt="" fetchpriority="high">
+
+    <div class="hero-carousel-controls">
+        <div class="hero-carousel-dots" role="tablist" aria-label="Seleccionar diapositiva">
+            <button class="hero-carousel-dot is-active" type="button" data-carousel-dot aria-label="Ir a la diapositiva 1" aria-selected="true"></button>
+            <button class="hero-carousel-dot" type="button" data-carousel-dot aria-label="Ir a la diapositiva 2" aria-selected="false"></button>
+            <button class="hero-carousel-dot" type="button" data-carousel-dot aria-label="Ir a la diapositiva 3" aria-selected="false"></button>
+        </div>
+        <div class="hero-carousel-arrows">
+            <button type="button" data-carousel-prev aria-label="Diapositiva anterior">←</button>
+            <button type="button" data-carousel-toggle aria-label="Pausar carrusel" aria-pressed="false">Ⅱ</button>
+            <button type="button" data-carousel-next aria-label="Siguiente diapositiva">→</button>
+        </div>
     </div>
+    <div class="hero-carousel-progress" aria-hidden="true"><span data-carousel-progress></span></div>
+    <p class="visually-hidden" aria-live="polite" data-carousel-status>Diapositiva 1 de 3</p>
 </section>
 
 <section class="ballot" id="categorias" aria-labelledby="categorias-titulo">
-    <header class="section-intro">
+    <header class="section-intro" data-reveal>
         <div>
             <h2 id="categorias-titulo">{% if encuestas %}Categorías{% else %}Estado de la votación{% endif %}</h2>
             {% if encuestas %}<p>Elige una opción por categoría y confirma tu voto.</p>{% endif %}
@@ -48,17 +121,17 @@
     {% endif %}
 
     {% for encuesta in encuestas %}
-        <section class="survey-group" aria-labelledby="encuesta-{{ encuesta.pk }}">
-            <div class="survey-heading">
+        <section class="survey-group" aria-labelledby="encuesta-{{ encuesta.pk }}" data-reveal-group>
+            <div class="survey-heading" data-reveal>
                 <div>
                     <h3 id="encuesta-{{ encuesta.pk }}">{{ encuesta.titulo }}</h3>
                     {% if encuesta.descripcion %}<p>{{ encuesta.descripcion|linebreaksbr }}</p>{% endif %}
                 </div>
                 {% if encuesta.fecha_fin %}<span class="muted">Cierra el {{ encuesta.fecha_fin|date:"j M Y" }} a las {{ encuesta.fecha_fin|time:"H:i" }}</span>{% endif %}
             </div>
-            <div class="card-grid">
+            <div class="card-grid" data-reveal-group>
                 {% for pregunta in encuesta.preguntas.all %}
-                    <article class="category-card" id="categoria-{{ pregunta.pk }}" tabindex="-1" aria-labelledby="titulo-categoria-{{ pregunta.pk }}">
+                    <article class="category-card" id="categoria-{{ pregunta.pk }}" tabindex="-1" aria-labelledby="titulo-categoria-{{ pregunta.pk }}" data-reveal>
                         <div class="category-heading">
                             <span class="category-icon" aria-hidden="true">✦</span>
                             {% if pregunta.opcion_votada %}<span class="badge badge-ACTIVA">Voto emitido</span>{% endif %}
@@ -84,7 +157,7 @@
             </div>
         </section>
     {% empty %}
-        <div class="empty card">
+        <div class="empty card" data-reveal>
             <span class="category-icon" aria-hidden="true">✦</span>
             {% if proxima %}
                 <div><h3>{{ proxima.titulo }}</h3><p>La votación abre el {{ proxima.fecha_inicio|date:"j M Y" }} a las {{ proxima.fecha_inicio|time:"H:i" }}.</p></div>

@@ -50,10 +50,10 @@
         </details>
     {% endif %}
 
-    <div class="results-categories">
+    <div class="results-categories" data-reveal-group>
         {% for grupo in grupos %}
             <article class="card result-category" id="resultado-{{ grupo.pregunta.pk }}" tabindex="-1"
-                     aria-labelledby="resultado-titulo-{{ grupo.pregunta.pk }}">
+                     aria-labelledby="resultado-titulo-{{ grupo.pregunta.pk }}" data-reveal>
                 <header class="result-category-heading">
                     <div>
                         <h2 id="resultado-titulo-{{ grupo.pregunta.pk }}">{{ grupo.pregunta }}</h2>

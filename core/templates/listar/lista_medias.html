@@ -3,7 +3,7 @@
 {% block content %}
 <a class="back-link" href="{% url 'lista_preguntas' pregunta.encuesta_id %}?categoria={{ pregunta.pk }}#editor-categoria"><span aria-hidden="true">←</span> Volver a la categoría</a>
 <section class="workspace">
-    <header class="media-library-heading">
+    <header class="media-library-heading" data-reveal>
         <div>
             <p class="kicker">{{ pregunta }}</p>
             <h1>Biblioteca multimedia</h1>
@@ -15,9 +15,9 @@
         </div>
     </header>
     {% if medias %}
-        <div class="card-grid">
+        <div class="card-grid" data-reveal-group>
             {% for media in medias %}
-                <article class="card media-card">
+                <article class="card media-card" data-reveal>
                     <p class="kicker">{{ media.get_tipo_media_display }}</p><h2>{{ media }}</h2>
                     {% include 'core/_media.html' with pieza=media only %}
                     <div class="actions media-actions"><a class="text-link danger" href="{% url 'eliminar_media' media.pk %}">Eliminar</a></div>
@@ -25,7 +25,7 @@
             {% endfor %}
         </div>
     {% else %}
-        <div class="empty card">
+        <div class="empty card" data-reveal>
             <span class="category-icon" aria-hidden="true">✦</span>
             <div><h2>Todavía no hay multimedia</h2><p>Sube una imagen o un video, o agrega un enlace de YouTube.</p></div>
             <a class="button button-primary" href="{% url 'crear_media' pregunta.pk %}">Agregar el primero</a>

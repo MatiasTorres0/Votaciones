@@ -45,6 +45,14 @@ class Flujos2026(TestCase):
         self.assertEqual(self.client.post(reverse('inicio'), {'nombre_twitch': 'Finalista'}).status_code, 405)
         self.assertEqual(Formulario.objects.count(), 0)
 
+    def test_portada_usa_carrusel_y_revelado_progresivo(self):
+        respuesta = self.client.get(reverse('portada'))
+        self.assertContains(respuesta, 'data-carousel')
+        self.assertContains(respuesta, 'data-carousel-slide', count=3)
+        self.assertContains(respuesta, 'carousel-2026.js')
+        self.assertContains(respuesta, 'data-carousel-progress')
+        self.assertContains(respuesta, 'data-reveal')
+
     def test_voto_usa_la_ruta_y_no_cambia_si_se_reenvia(self):
         self.client.force_login(self.votante)
         self.assertContains(self.client.get(self.votar()), 'Confirmar voto')

@@ -29,6 +29,7 @@ if (surveyEditor) {
         }
         const input = draft.querySelector('input[type="text"]');
         cards.append(draft);
+        cards.lastElementChild?.classList.add('is-revealed');
         total.value = index + 1;
         addOption.disabled = Number(total.value) >= limit;
         input.focus();

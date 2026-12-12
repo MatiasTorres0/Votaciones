@@ -27,7 +27,7 @@
         </div>
     </header>
     <div class="survey-editor">
-        <aside class="card question-rail" aria-labelledby="titulo-categorias">
+        <aside class="card question-rail" aria-labelledby="titulo-categorias" data-reveal>
             <div class="question-rail-heading">
                 <h2 id="titulo-categorias">Categorías <span>{{ pagina.paginator.count }}</span></h2>
                 <a class="button button-small button-outline" href="{% querystring categoria=None nueva='1' %}#editor-categoria">Nueva <span class="visually-hidden">categoría</span></a>
@@ -62,7 +62,7 @@
             {% endif %}
         </aside>
 
-        <section class="card question-workspace" id="editor-categoria" aria-labelledby="titulo-editor" tabindex="-1">
+        <section class="card question-workspace" id="editor-categoria" aria-labelledby="titulo-editor" tabindex="-1" data-reveal>
             {% if form %}
                 <div class="question-workspace-heading">
                     <h2 id="titulo-editor">{% if pregunta.pk %}Editar categoría{% else %}Nueva categoría{% endif %}</h2>
@@ -87,7 +87,7 @@
                         <h3>Opciones de voto</h3>
                         <button type="button" class="button button-small button-outline" data-add-option hidden><span aria-hidden="true">＋</span> Añadir opción</button>
                     </div>
-                    <div class="option-card-grid" data-option-cards>
+                    <div class="option-card-grid" data-option-cards data-reveal-group>
                         {% for opcion_form in formset %}
                             {% include 'gestion/_opcion_editor.html' %}
                         {% endfor %}

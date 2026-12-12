@@ -42,10 +42,11 @@ MIDDLEWARE = [
 
 SECURE_CSP = {
     'default-src': [CSP.SELF],
+    'connect-src': [CSP.SELF, 'blob:'],
     'script-src': [CSP.SELF],
     'style-src': [CSP.SELF],
     'style-src-attr': [CSP.NONE],
-    'img-src': [CSP.SELF, 'data:'],
+    'img-src': [CSP.SELF, 'data:', 'blob:'],
     'frame-src': [CSP.SELF, 'https://www.youtube-nocookie.com'],
     'frame-ancestors': [CSP.NONE],
     'object-src': [CSP.NONE],

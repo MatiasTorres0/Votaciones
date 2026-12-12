@@ -101,6 +101,12 @@ class DesbloqueoPorZonaTests(TestCase):
             self.assertEqual(respuesta.context["liberados"], 1)
             self.assertEqual(respuesta.context["dias"][0]["desbloqueado_en"], utc(11, 15))
             self.assertContains(respuesta, "Horario local aplicado")
+            self.assertContains(respuesta, "three.min.js")
+            self.assertContains(respuesta, "GLTFLoader.js")
+            self.assertContains(respuesta, "adviento-3d-2026.js")
+            self.assertContains(respuesta, "data-house-url=")
+            self.assertContains(respuesta, 'id="canvas3d"')
+            self.assertContains(respuesta, "data-advent-day=", count=13)
 
             self.client.force_login(self.santiago)
             respuesta = self.client.get(reverse("competencia_arcade:acceso", args=["adviento"]))

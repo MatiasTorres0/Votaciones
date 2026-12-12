@@ -1,0 +1,325 @@
+:root {
+    --advent-bg: #081c16;
+    --advent-panel: #263b2b;
+    --advent-cream: #fff4d8;
+    --advent-gold: #f4c766;
+    --advent-green: #51d39a;
+    --advent-pink: #ff5fae;
+    --advent-line: #f4c76645;
+}
+
+body {
+    background:
+        radial-gradient(circle at 50% 15%, #315d43 0%, #183b30 58%, #091c17 100%);
+    background-attachment: fixed;
+}
+
+.adviento-view .site-shell {
+    width: min(1060px, 100%);
+}
+
+.adviento-view .masthead {
+    border-color: #ffffff26;
+}
+
+.adviento-view .wordmark { color: var(--advent-cream); }
+.adviento-view .wordmark-sub,
+.adviento-view .masthead-note { color: #c9ded0; }
+
+.advent-3d-shell {
+    display: grid;
+    gap: 11px;
+    padding-top: clamp(12px, 2.7vw, 24px);
+}
+
+.advent-3d-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px 26px;
+    padding: 14px 16px;
+    border: 1px solid var(--advent-line);
+    border-radius: 18px;
+    background: #263b2bd9;
+    box-shadow: 0 16px 40px #020b0842;
+    backdrop-filter: blur(10px);
+}
+
+.advent-3d-title { min-width: 0; }
+.advent-3d-title .label { color: var(--advent-gold); }
+.advent-3d-title h1 {
+    color: var(--advent-cream);
+    font: 700 clamp(1.35rem, 3.1vw, 2.15rem)/1.05 Georgia, "Times New Roman", serif;
+    letter-spacing: -.035em;
+}
+.advent-3d-title > p:last-child { max-width: 68ch; margin-top: 5px; color: #d0e4d6; font-size: .82rem; }
+
+.advent-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.advent-badge {
+    display: inline-flex;
+    min-height: 30px;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+    border: 1px solid #f4c76652;
+    border-radius: 999px;
+    background: #0e2b2199;
+    color: #d4e7d8;
+    font-size: .68rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+.advent-badge strong { color: var(--advent-gold); font-size: .76rem; }
+.advent-badge.is-points { border-color: #f4c7668f; background: #f4c76618; color: #ffe7aa; }
+.advent-badge.is-progress { border-color: #51d39a66; color: #a9f2ce; }
+
+.advent-3d-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.advent-control-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.advent-control-group button,
+.advent-control-group a {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
+    border: 1px solid #f4c7664a;
+    border-radius: 9px;
+    background: #0a261cbf;
+    color: #f2e8d2;
+    font-size: .72rem;
+    font-weight: 650;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color .16s, background-color .16s, transform .16s;
+}
+.advent-control-group button:hover,
+.advent-control-group a:hover { border-color: var(--advent-gold); background: #163d2c; transform: translateY(-1px); }
+.advent-control-group button[aria-pressed="true"] { border-color: var(--advent-pink); background: #61203f; color: #ffe3f0; }
+
+.advent-stage-3d {
+    position: relative;
+    width: min(920px, 100%);
+    height: 560px;
+    margin: 0 auto;
+    overflow: hidden;
+    border: 1px solid #f4c76652;
+    border-radius: 20px;
+    background: radial-gradient(circle at 50% 35%, #426947 0%, #172b20 100%);
+    box-shadow: 0 25px 60px #030210d9, 0 0 45px #f7c7632e, inset 0 0 0 1px #fff4dc52;
+    touch-action: none;
+    user-select: none;
+}
+#canvas3d { display: block; width: 100%; height: 100%; cursor: grab; outline: none; }
+#canvas3d:active { cursor: grabbing; }
+.advent-stage-3d:focus-visible { outline: 3px solid var(--advent-gold); outline-offset: 3px; }
+.advent-scene-loading {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    z-index: 2;
+    margin: 0;
+    padding: 9px 13px;
+    border: 1px solid #f4c76652;
+    border-radius: 999px;
+    background: #081c16d9;
+    color: var(--advent-gold);
+    font-size: .76rem;
+    font-weight: 650;
+    transform: translate(-50%, -50%);
+}
+.advent-stage-3d.is-ready .advent-scene-loading { display: none; }
+.advent-stage-3d.is-unavailable #canvas3d { opacity: .18; }
+.advent-hover-tip {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 3;
+    padding: 5px 9px;
+    border: 1px solid #f4c7667a;
+    border-radius: 999px;
+    background: #3a2b1de6;
+    color: #ffe6a6;
+    font-size: .7rem;
+    font-weight: 700;
+    pointer-events: none;
+}
+.advent-zoom-controls {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    z-index: 3;
+    display: grid;
+    gap: 6px;
+}
+.advent-zoom-controls button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid #f4c76659;
+    border-radius: 9px;
+    background: #3a2b1dd9;
+    color: #ffe6a6;
+    font-size: 1.1rem;
+    font-weight: 750;
+    backdrop-filter: blur(6px);
+}
+.advent-zoom-controls button:hover { background: #184531e6; }
+.advent-stage-note {
+    position: absolute;
+    inset: auto 10px 9px;
+    z-index: 3;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: #dbeadeb3;
+    font-size: .66rem;
+    pointer-events: none;
+}
+.advent-state-note {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 8px 12px;
+    border-left: 2px solid var(--advent-gold);
+    color: #bed6c5;
+    font-size: .76rem;
+}
+.advent-state-note strong { color: var(--advent-gold); }
+
+.advent-door-list {
+    border: 1px solid #ffffff24;
+    border-radius: 14px;
+    background: #071d1699;
+}
+.advent-door-list summary {
+    display: flex;
+    min-height: 46px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 13px;
+    color: #f2e8d2;
+    font-size: .78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.advent-door-list summary span { color: var(--advent-gold); font-size: .7rem; }
+.advent-door-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
+    margin: 0;
+    padding: 0 13px 13px;
+    list-style: none;
+}
+.advent-door-card {
+    display: flex;
+    min-height: 130px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 11px;
+    border: 1px solid #f4c76642;
+    border-radius: 11px;
+    background: linear-gradient(150deg, #432a20, #2d1b17);
+}
+.advent-door-card.is-today { border-color: var(--advent-pink); box-shadow: 0 0 0 2px #ff5fae26; }
+.advent-door-card.is-locked { filter: saturate(.65); opacity: .82; }
+.advent-door-card > div { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; }
+.advent-door-number { color: var(--advent-gold); font: 400 1.6rem/1 Georgia, serif; }
+.advent-door-card time { color: #c8bba8; font-size: .67rem; }
+.advent-door-card strong { color: var(--advent-cream); font-size: .8rem; line-height: 1.3; }
+.advent-door-card p { margin-top: auto; color: #cfbfaa; font-size: .7rem; }
+.advent-door-card form { margin-top: auto; }
+.advent-door-card button {
+    width: 100%;
+    min-height: 34px;
+    padding: 5px 8px;
+    border: 1px solid #ff9dce;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #b7256d, #ef4e9e);
+    color: #fff;
+    font-size: .7rem;
+    font-weight: 750;
+}
+
+.advent-door-dialog {
+    width: min(420px, calc(100% - 28px));
+    padding: 24px;
+    border: 1px solid #f4c76676;
+    border-radius: 19px;
+    background: linear-gradient(160deg, #3c281c, #251b14);
+    color: var(--advent-cream);
+    box-shadow: 0 28px 75px #000b;
+}
+.advent-door-dialog::backdrop { background: #061410d9; backdrop-filter: blur(6px); }
+.advent-dialog-close {
+    position: absolute;
+    top: 11px;
+    right: 11px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #ffffff24;
+    border-radius: 50%;
+    background: #153c2d;
+    color: var(--advent-cream);
+    font-size: 1rem;
+}
+.advent-dialog-day {
+    display: grid;
+    width: 54px;
+    height: 54px;
+    margin-bottom: 12px;
+    place-items: center;
+    border: 2px solid #ffe4a7;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #f6c65e, #2d7653);
+    color: #fff;
+    font: 700 1.15rem/1 Georgia, serif;
+    box-shadow: 0 8px 18px #0005;
+}
+.advent-door-dialog .label { color: var(--advent-gold); }
+.advent-door-dialog h2 { margin-top: 4px; color: var(--advent-gold); font: 700 1.5rem/1.15 Georgia, serif; }
+.advent-dialog-date { margin-top: 4px; color: #cfc1a9; font-size: .76rem; }
+.advent-dialog-note { margin-top: 13px; color: #d7c9b3; font-size: .82rem; line-height: 1.5; }
+.advent-dialog-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 19px; }
+.advent-dialog-actions button { min-height: 40px; padding: 7px 13px; border-radius: 9px; font-size: .8rem; font-weight: 700; }
+.advent-dialog-primary { border: 1px solid #ff9dce; background: linear-gradient(135deg, #b7256d, #ef4e9e); color: white; }
+.advent-dialog-secondary { border: 1px solid #f4c7665c; background: transparent; color: #f4e9d4; }
+.adviento-noscript { margin-top: 12px; padding: 11px; border: 1px solid #f4c76659; color: #ffe3a7; font-size: .8rem; }
+
+@media (max-width: 760px) {
+    .advent-3d-header { align-items: flex-start; flex-direction: column; }
+    .advent-badges { width: 100%; }
+    .advent-stage-3d { height: 470px; }
+    .advent-door-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 520px) {
+    .adviento-view .site-shell { padding-inline: 11px; }
+    .advent-3d-header { padding: 12px; border-radius: 15px; }
+    .advent-3d-title h1 { font-size: 1.45rem; }
+    .advent-badge { font-size: .62rem; }
+    .advent-3d-controls { align-items: stretch; flex-direction: column; }
+    .advent-control-group { display: grid; grid-template-columns: 1fr 1fr; }
+    .advent-control-group button,
+    .advent-control-group a { width: 100%; }
+    .advent-control-group:has(> :only-child) { grid-template-columns: 1fr; }
+    .advent-stage-3d { height: 410px; border-radius: 15px; }
+    .advent-stage-note span:last-child { display: none; }
+    .advent-door-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .advent-door-card { min-height: 122px; }
+}
+
+@media (max-width: 350px) {
+    .advent-door-grid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .advent-control-group button,
+    .advent-control-group a { transition: none; }
+}
